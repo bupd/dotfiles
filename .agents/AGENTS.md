@@ -26,10 +26,10 @@ See `~/.agents/harbor-worktree-rules.md` for full details. Summary:
 
 Harbor (`~/code/OSS/harbor/`) is a bare repo with worktrees named `{remote}-{description}`. The prefix before the first `-` IS the push target remote. Derive: `basename "$PWD" | cut -d'-' -f1`
 
-- `8gcr-*` → `8gcr` (**PRIVATE**) | `next-*` → `next` (**PRIVATE**) | `bupd-*` → `bupd` (fork) | `upstream-*` → `upstream` (**PUBLIC**) | `glab-*` → `glab` (**PRIVATE**)
+- `8gcr-*`/`ee-*` → `8gcr-ee` (container-registry/8gcr-ee, **PRIVATE**) | `next-*`/`cr-*` → `container-registry` (container-registry/container-registry, **PUBLIC**, formerly 8gcr/harbor-next; remote `8gcr` renamed 2026-11-28, revsets `main@container-registry`) | `bupd-*` → `bupd` (fork) | `upstream-*` → `upstream` (**PUBLIC**) | `glab-*` → `glab` (**PRIVATE**)
 
 1. ONLY push to the remote matching the directory prefix.
-2. NEVER push `8gcr` or `next` code to `upstream`.
+2. NEVER push 8gcr-ee code to `container-registry` or `upstream`. NEVER push `next-*`/`cr-*` (public) code to `upstream`.
 3. When unsure, ask. Confirm remote + branch before force-push.
 
 ## User Notifications (ntfy)

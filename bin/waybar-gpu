@@ -1,0 +1,8 @@
+#!/bin/sh
+# Waybar custom module: NVIDIA GPU usage as JSON.
+out=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null) || exit 1
+IFS=, read -r util used total temp <<EOF2
+$out
+EOF2
+util=${util# }; used=${used# }; total=${total# }; temp=${temp# }
+printf '{"text":"%s%%","tooltip":"GPU: %s%%\\nVRAM: %s/%s MiB\\nTemp: %s°C"}\n' "$util" "$util" "$used" "$total" "$temp"

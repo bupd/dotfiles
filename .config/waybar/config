@@ -23,6 +23,7 @@
     "backlight",
     "battery",
     "cpu",
+    "custom/gpu",
     "memory",
     "custom/hyprwhspr",
     "tray",
@@ -163,6 +164,14 @@
     "format": "󰍛 {usage}%",
     "on-click": "ghostty -e btop",
     "tooltip-format": "CPU usage: {usage}%"
+  },
+
+  "custom/gpu": {
+    "exec": "$HOME/dotfiles/bin/waybar-gpu",
+    "return-type": "json",
+    "interval": 2,
+    "format": "󰢮 {}",
+    "on-click": "ghostty -e nvtop"
   },
 
   "memory": {
