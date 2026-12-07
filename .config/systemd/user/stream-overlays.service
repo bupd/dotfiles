@@ -1,0 +1,11 @@
+[Unit]
+Description=Stream overlay static server (LAN, port 8787)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/stream-overlays/serve.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

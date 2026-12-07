@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>branch background</title>
+<!-- Opaque 1920x1080 background. Three soft colour fields drift behind a commit graph that flows downward:
+     long-lived lanes, short branches that fork and merge back, and commit dots. The graph is one SVG drawn
+     once at load and moved with transform; the colour fields are plain radial gradients, no blur filter. -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0d1a; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #0b0d1a; }
+  .orb { position: absolute; width: 1300px; height: 1300px; border-radius: 50%; will-change: transform; animation: 46s ease-in-out infinite alternate; }
+  .o1 { left: -420px; top: -520px; background: radial-gradient(closest-side, rgba(124, 92, 255, 0.50), rgba(124, 92, 255, 0)); animation-name: d1; }
+  .o2 { right: -480px; top: 60px; background: radial-gradient(closest-side, rgba(34, 211, 238, 0.30), rgba(34, 211, 238, 0)); animation-name: d2; animation-duration: 58s; }
+  .o3 { left: 380px; bottom: -760px; background: radial-gradient(closest-side, rgba(244, 114, 182, 0.34), rgba(244, 114, 182, 0)); animation-name: d3; animation-duration: 52s; }
+  @keyframes d1 { to { transform: translate(520px, 260px) scale(1.15); } }
+  @keyframes d2 { to { transform: translate(-460px, -220px) scale(0.9); } }
+  @keyframes d3 { to { transform: translate(-380px, -240px) scale(1.2); } }
+  #graph { position: absolute; left: 0; top: -1080px; width: 1920px; height: 2160px; will-change: transform; animation: flow 64s linear infinite; }
+  @keyframes flow { to { transform: translateY(1080px); } }
+  .vig { position: absolute; inset: 0; background: radial-gradient(80% 80% at 50% 50%, transparent 60%, rgba(5, 6, 14, 0.55) 100%); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+  <svg id="graph" viewBox="0 0 1920 2160" fill="none" stroke-width="3" stroke-linecap="round"></svg>
+  <div class="vig"></div>
+</div>
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const fit = () => { const s = Math.max(innerWidth / 1920, innerHeight / 1080); stage.style.transform = s === 1 ? 'none' : `scale(${s})`; };
+  addEventListener('resize', fit); fit();
+
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const COL = ['#8b7bff', '#22d3ee', '#f472b6', '#a3e635', '#fbbf24'];
+  const TILE = 1080;
+  let path = '', dots = '';
+  // trunk lanes run the whole tile; every branch forks and merges inside the tile, so two tiles stack seamlessly
+  const trunks = [38, 82, 250, 520, 700, 960, 1180, 1400, 1640, 1838, 1882];
+  trunks.forEach((x, i) => {
+    const c = COL[i % COL.length];
+    for (let t = 0; t < 2; t++) path += `<path stroke="${c}" d="M${x} ${t * TILE}v${TILE}"/>`;
+    const used = [];
+    const commit = (cx, cy, col) => { for (let t = 0; t < 2; t++) dots += `<circle cx="${cx}" cy="${cy + t * TILE}" r="6.5" fill="#0b0d1a" stroke="${col}"/>`; };
+    for (let n = 0; n < 5; n++) commit(x, 40 + ((n * 216 + rnd() * 150) | 0), c);
+    for (let b = 0; b < 2; b++) {
+      const side = (i + b) % 2 ? 44 : -44, bx = x + side;
+      if (bx < 16 || bx > 1904) continue;
+      const y1 = 60 + ((b * 520 + rnd() * 160) | 0), len = 180 + ((rnd() * 220) | 0), y2 = y1 + len, bc = COL[(i + b + 2) % COL.length];
+      for (let t = 0; t < 2; t++) {
+        const o = t * TILE;
+        path += `<path stroke="${bc}" d="M${x} ${y1 + o}c0 22 ${side} 14 ${side} 36V${y2 + o - 36}c0 22 ${-side} 14 ${-side} 36"/>`;
+      }
+      commit(bx, y1 + 60 + ((rnd() * (len - 120)) | 0), bc);
+      if (len > 300) commit(bx, y1 + 50, bc);
+    }
+  });
+  document.getElementById('graph').innerHTML = `<g opacity="0.62">${path}</g><g stroke-width="3">${dots}</g>`;
+})();
+</script>
+</body>
+</html>

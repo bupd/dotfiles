@@ -1,0 +1,16 @@
+/* branch chat: messages as a commit log */
+.chat { border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 20px; background: rgba(17, 19, 38, 0.6); color: #e8e9f5;
+        font: 16px/1.35 "Adwaita Sans", "Noto Sans", "Liberation Sans", sans-serif; box-shadow: 0 18px 40px rgba(4, 5, 14, 0.45); }
+.chat-bar { height: 40px; padding: 0 18px; font-weight: 600; color: #a9acc9; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.chat-bar::before { content: "\e0a0"; font-family: "OverlayMono", monospace; color: #8b7bff; }
+.chat-bar::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: #a3e635; }
+.chat-body { padding: 0 18px 12px 18px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.2em); mask-image: linear-gradient(to bottom, transparent 0, #000 2.2em); }
+.ln { position: relative; padding: 5px 0 5px 24px; }
+.ln::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: rgba(139, 123, 255, 0.45); }
+.ln::after { content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #111326; border: 2px solid #8b7bff; }
+.ln:nth-child(3n)::after { border-color: #22d3ee; } .ln:nth-child(3n+1)::after { border-color: #f472b6; }
+.hash { display: inline; margin-right: 8px; font: 12px "OverlayMono", monospace; color: #6d7096; }
+.tag { display: none; }
+.who { font-weight: 600; }
+.u0 { color: #b3a8ff; } .u1 { color: #67e3f5; } .u2 { color: #f9a8d0; } .u3 { color: #c4f06a; } .u4 { color: #fcd15f; } .u5 { color: #b3a8ff; }
+.sep::before { content: "  "; white-space: pre; }

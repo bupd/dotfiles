@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>branch frame</title>
+<!-- Transparent 1920x1080 page. Draws a frame just outside each rectangle, the inside stays clear.
+     One rectangle:  ?x=110&y=62&w=1700&h=956&r=22&label=main
+     Several:        ?rects=110,62,1700,956,22,screen;1548,790,340,255,22,cam
+     Fit mode:       ?fit=1 frames one rectangle taken from the page size, the viewport inset by pad (default 40)
+                     on every side. Set the OBS browser source Width and Height to size it. x, y, w, h are ignored,
+                     r and label still apply, and the frame is redrawn when the page is resized.
+     A 3px colour ring with two soft lights travelling round it, a faint outer band that breathes, and a pill
+     label with a branch glyph. The ring is painted once; the lights are short gradients sliding in clipped strips.
+     Only transform and opacity animate. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../../fonts/JetBrainsMonoNerdFontMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  .f { position: absolute; pointer-events: none; }
+  .band { position: absolute; inset: -3px; border-radius: var(--ro); box-shadow: 0 0 0 5px rgba(139, 123, 255, 0.16), 0 0 0 11px rgba(139, 123, 255, 0.07); animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.35; } }
+  .ring { position: absolute; inset: -3px; padding: 3px; border-radius: var(--ro); overflow: hidden;
+          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .ring > i { position: absolute; inset: 0; background: conic-gradient(from 200deg, #8b7bff, #22d3ee, #a3e635 38%, #22d3ee 46%, #8b7bff 58%, #f472b6 78%, #fbbf24 86%, #f472b6 92%, #8b7bff); }
+  .run { position: absolute; overflow: hidden; }
+  .run i { position: absolute; will-change: transform; }
+  .run.t i, .run.b i { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95) 50%, transparent); }
+  .run.r i, .run.l i { background: linear-gradient(180deg, transparent, rgba(255,255,255,0.95) 50%, transparent); }
+  .pill { position: absolute; left: 30px; bottom: 100%; margin-bottom: 9px; height: 28px; padding: 0 13px 0 10px; display: flex; align-items: center; gap: 8px;
+          font: 14px/1 "Adwaita Sans", "Noto Sans", "Liberation Sans", sans-serif; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; color: #e8e9f5;
+          background: #14162a; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px; }
+  .pill b { font: 15px/1 "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace; color: #8b7bff; }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: #a3e635; animation: breathe 1.8s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<script>
+(() => {
+  // A light that runs round the rectangle: one clipped strip per straight edge, each with a short gradient that
+  // slides through during its share of the lap. Runs on the compositor, nothing is repainted.
+  function runners(f, w, h, r, t, lap, len, phases) {
+    const lw = w - 2 * r, lh = h - 2 * r, P = 2 * (lw + lh);
+    const edges = [['t', lw, 0, 'X', 1], ['r', lh, lw, 'Y', 1], ['b', lw, lw + lh, 'X', -1], ['l', lh, 2 * lw + lh, 'Y', -1]];
+    for (const [side, size, start, axis, dir] of edges) {
+      const s = document.createElement('div');
+      s.className = 'run ' + side;
+      const horiz = axis === 'X';
+      s.style.cssText = horiz ? `left:${r}px;width:${lw}px;height:${t}px;${side === 't' ? 'top' : 'bottom'}:${-t}px`
+                              : `top:${r}px;height:${lh}px;width:${t}px;${side === 'r' ? 'right' : 'left'}:${-t}px`;
+      const L = Math.min(len, size);
+      phases.forEach((ph, n) => {
+        const c = document.createElement('i');
+        c.className = 'c' + n;
+        c.style.cssText = (horiz ? `width:${L}px;height:100%;top:0;${dir > 0 ? 'left' : 'right'}:0` : `height:${L}px;width:100%;left:0;${dir > 0 ? 'top' : 'bottom'}:0`);
+        const from = `translate${axis}(${-dir * L}px)`, to = `translate${axis}(${dir * size}px)`;
+        c.animate([{ transform: from }, { transform: to, offset: Math.min(1, (size + L) / P) }, { transform: to }],
+          { duration: lap * 1000, iterations: Infinity, delay: (((start / P + ph) % 1) - 1) * lap * 1000 });
+        s.appendChild(c);
+      });
+      f.appendChild(s);
+    }
+  }
+
+  const q = new URLSearchParams(location.search);
+  const fit = q.get('fit') === '1';
+  // fit mode: one rectangle, the viewport inset by pad on every side, so all the drawing outside it stays on the page
+  function fitRect() {
+    const p = Number(q.get('pad') ?? 40), pad = Number.isFinite(p) && p >= 0 ? Math.round(p) : 40;
+    const w = Math.max(2, innerWidth - 2 * pad), h = Math.max(2, innerHeight - 2 * pad);
+    const r = Math.max(0, Math.min(Number(q.get('r') ?? 22) || 0, Math.floor(Math.min(w, h) / 2) - 1));
+    return [pad, pad, w, h, r, q.get('label') ?? ''];
+  }
+  const one = [q.get('x') ?? 110, q.get('y') ?? 62, q.get('w') ?? 1700, q.get('h') ?? 956, q.get('r') ?? 22, q.get('label') ?? ''];
+  function draw() {
+  for (const old of document.querySelectorAll('.f')) { old.getAnimations({ subtree: true }).forEach((an) => an.cancel()); old.remove(); }
+  const rects = fit ? [fitRect()] : (q.get('rects') ? q.get('rects').split(';').map((s) => s.split(',')) : [one]);
+  rects.forEach((a, i) => {
+    const [x, y, w, h] = a.slice(0, 4).map(Number), r = Number(a[4] ?? 22), label = a[5] || '';
+    const f = document.createElement('div');
+    f.className = 'f';
+    // fit mode: the curve is drawn half a pixel tighter so its antialiased edge never tints a pixel inside the rectangle
+    f.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;--ro:${fit && r ? r + 2.5 : r + 3}px`;
+    f.innerHTML = `<div class="band"></div><div class="ring"><i></i></div>` +
+      (label ? `<div class="pill"><b></b>${label}<i></i></div>` : '');
+    runners(f, w, h, r, 3, 12, 300, [0, 0.5]);
+    document.body.appendChild(f);
+  });
+  }
+  draw();
+  // fit mode follows the page size: drop the frame and draw it again at the new size, nothing is scaled
+  if (fit) { let raf = 0; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }); }
+})();
+</script>
+</body>
+</html>

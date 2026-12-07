@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>alert overlay</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  .stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 70px;
+  }
+  .stage.top { align-items: flex-start; }
+  .stage.bottom { align-items: flex-end; }
+
+  .win {
+    position: relative;
+    display: none;
+    font-size: 25px;
+    border: 1px solid rgba(61, 255, 143, 0.55);
+    border-radius: 10px;
+    background: rgba(var(--bg), 0.92);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 60px rgba(61, 255, 143, 0.28), 0 24px 80px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+  }
+  .win.on { display: block; animation: glitch-in 0.32s steps(6, end) both; }
+  .win.off { animation: glitch-out 0.38s steps(6, end) both; }
+
+  @keyframes glitch-in {
+    0%   { opacity: 0; transform: translateX(-40px) skewX(-14deg) scaleY(0.05); clip-path: inset(48% 0 48% 0); }
+    30%  { opacity: 1; transform: translateX(22px) skewX(9deg) scaleY(0.4); clip-path: inset(30% 0 22% 0); }
+    55%  { transform: translateX(-10px) skewX(-4deg) scaleY(1); clip-path: inset(8% 0 55% 0); }
+    75%  { transform: translateX(6px); clip-path: inset(40% 0 4% 0); }
+    100% { opacity: 1; transform: none; clip-path: inset(0); }
+  }
+  @keyframes glitch-out {
+    0%   { opacity: 1; transform: none; clip-path: inset(0); }
+    25%  { transform: translateX(14px) skewX(8deg); clip-path: inset(12% 0 40% 0); }
+    50%  { transform: translateX(-24px) skewX(-12deg); clip-path: inset(55% 0 10% 0); }
+    80%  { opacity: 0.7; transform: translateX(8px) scaleY(0.2); clip-path: inset(45% 0 45% 0); }
+    100% { opacity: 0; transform: scaleY(0.02); clip-path: inset(50% 0 50% 0); }
+  }
+
+  #rain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.3; }
+  .scan {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.22) 3px);
+    z-index: 3;
+  }
+
+  .bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0.4em 0.8em;
+    font-size: 0.66em;
+    color: var(--dim);
+    background: rgba(8, 20, 14, 0.92);
+    border-bottom: 1px solid rgba(61, 255, 143, 0.3);
+  }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 0.72em; height: 0.72em; border-radius: 50%; background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+
+  .content { position: relative; z-index: 2; padding: 0.75em 1.1em 1.1em; }
+  #out {
+    margin: 0;
+    height: 4.5em;
+    font: inherit;
+    font-size: 0.8em;
+    line-height: 1.5;
+    color: var(--green);
+    white-space: pre;
+    overflow: hidden;
+    text-shadow: 0 0 8px rgba(61, 255, 143, 0.5);
+  }
+  #out .ok { color: #fff; font-weight: 700; }
+  #out .dimmed { color: var(--dim); }
+
+  .granted { height: 6.6em; text-align: center; visibility: hidden; }
+  .granted.show { visibility: visible; }
+  .g1 {
+    position: relative;
+    display: inline-block;
+    margin-top: 0.1em;
+    font-size: 2.25em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    line-height: 1.25;
+    color: var(--green);
+    text-shadow: 0 0 18px rgba(61, 255, 143, 0.75), 2px 0 var(--magenta), -2px 0 var(--cyan);
+  }
+  .g1::before, .g1::after {
+    content: attr(data-text);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    text-shadow: none;
+    opacity: 0;
+  }
+  .granted.show .g1::before { color: var(--cyan); animation: slice-a 0.7s steps(2, end) 1; }
+  .granted.show .g1::after { color: var(--magenta); animation: slice-b 0.7s steps(2, end) 1; }
+  @keyframes slice-a {
+    0%   { opacity: 0.9; transform: translateX(-14px); clip-path: inset(8% 0 62% 0); }
+    25%  { opacity: 0.9; transform: translateX(10px); clip-path: inset(58% 0 12% 0); }
+    50%  { opacity: 0.9; transform: translateX(-7px); clip-path: inset(30% 0 40% 0); }
+    75%  { opacity: 0.9; transform: translateX(5px); clip-path: inset(72% 0 6% 0); }
+    100% { opacity: 0; transform: none; }
+  }
+  @keyframes slice-b {
+    0%   { opacity: 0.9; transform: translateX(12px); clip-path: inset(60% 0 14% 0); }
+    25%  { opacity: 0.9; transform: translateX(-9px); clip-path: inset(14% 0 58% 0); }
+    50%  { opacity: 0.9; transform: translateX(8px); clip-path: inset(44% 0 30% 0); }
+    75%  { opacity: 0.9; transform: translateX(-4px); clip-path: inset(4% 0 78% 0); }
+    100% { opacity: 0; transform: none; }
+  }
+  .g2 { font-size: 1.3em; font-weight: 700; color: #fff; white-space: nowrap; text-shadow: 0 2px 6px #000; }
+  .g2 b { color: var(--amber); }
+  .g2.long { font-size: 1.05em; }
+  .g3 { margin-top: 0.35em; font-size: 0.7em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  .g3 span { font-weight: 700; }
+  .win.flash { animation: flash 0.45s ease-out 1; }
+  @keyframes flash {
+    0% { box-shadow: 0 0 0 2px var(--green), 0 0 140px rgba(61, 255, 143, 0.75); }
+    100% { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 60px rgba(61, 255, 143, 0.28), 0 24px 80px rgba(0, 0, 0, 0.7); }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="win" id="win">
+    <canvas id="rain"></canvas>
+    <div class="scan"></div>
+    <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>root@mainframe: /bin/hackerman</span></div>
+    <div class="content">
+      <pre id="out"></pre>
+      <div class="granted" id="granted">
+        <div class="g1" id="g1"></div>
+        <div class="g2" id="g2"></div>
+        <div class="g3" id="g3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="overlay.js"></script>
+<script>
+(async () => {
+  const { start, connect, on, emit, qs, platformInfo } = window.Overlay;
+  const cfg = await start();
+  const a = cfg.alerts;
+
+  const stage = document.getElementById('stage');
+  const win = document.getElementById('win');
+  const out = document.getElementById('out');
+  const granted = document.getElementById('granted');
+  const g1 = document.getElementById('g1');
+  const g2 = document.getElementById('g2');
+  const g3 = document.getElementById('g3');
+  const canvas = document.getElementById('rain');
+
+  if (a.position === 'top' || a.position === 'bottom') stage.classList.add(a.position);
+  win.style.width = a.width + 'px';
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const short = (s, n = 25) => { const c = Array.from(String(s || 'anonymous')); return c.length > n ? c.slice(0, n - 1).join('') + '…' : c.join(''); };
+
+  /* headline, what happened, detail line */
+  const KIND = {
+    sub:    { head: 'ACCESS GRANTED',    verb: 'subscribed',      task: 'escalating privileges' },
+    resub:  { head: 'ACCESS RENEWED',    verb: 'resubscribed',    task: 'refreshing credentials' },
+    gift:   { head: 'PAYLOAD DELIVERED', verb: '',                task: 'deploying payload' },
+    member: { head: 'ACCESS GRANTED',    verb: 'became a member', task: 'escalating privileges' },
+    follow: { head: 'NEW CONNECTION',    verb: 'followed',        task: 'opening socket' },
+    raid:   { head: 'INCOMING BREACH',   verb: '',                task: 'tracing inbound packets' },
+  };
+
+  function describe(e) {
+    const k = KIND[e.kind];
+    let verb = k.verb;
+    if (e.kind === 'gift') verb = e.count > 1 ? `gifted ${e.count} subs` : `gifted a sub${e.recipient ? ' to ' + short(e.recipient, 16) : ''}`;
+    if (e.kind === 'raid') verb = e.viewers ? `raiding with ${e.viewers}` : 'is raiding';
+    const detail = [];
+    if (e.tier) detail.push(e.tier);
+    if (e.months > 1) detail.push(e.months + ' months');
+    return { head: k.head, verb, task: k.task, detail };
+  }
+
+  /* matrix rain behind the text, only while an alert is on screen */
+  const GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789ABCDEF<>/\\$#';
+  let rainTimer = null;
+  function rainStart() {
+    const w = (canvas.width = win.clientWidth);
+    const h = (canvas.height = win.clientHeight);
+    const ctx = canvas.getContext('2d');
+    const size = 18;
+    const drops = Array.from({ length: Math.ceil(w / size) }, () => Math.floor(Math.random() * -20));
+    ctx.font = size + 'px monospace';
+    rainTimer = setInterval(() => {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'source-over';
+      drops.forEach((y, i) => {
+        ctx.fillStyle = Math.random() < 0.08 ? '#eafff2' : '#3dff8f';
+        ctx.fillText(GLYPHS[Math.floor(Math.random() * GLYPHS.length)], i * size, y * size);
+        drops[i] = y * size > h && Math.random() > 0.9 ? 0 : y + 1;
+      });
+    }, 45);
+  }
+  function rainStop() {
+    clearInterval(rainTimer);
+    rainTimer = null;
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  async function type(node, text, ms) {
+    const chars = Array.from(text);
+    const per = ms / Math.max(chars.length, 1);
+    const stepSize = Math.max(1, Math.round(16 / per));
+    for (let i = stepSize; i < chars.length + stepSize; i += stepSize) {
+      node.textContent = chars.slice(0, i).join('');
+      await sleep(per * stepSize);
+    }
+  }
+
+  const line = (cls) => { const s = document.createElement('span'); if (cls) s.className = cls; out.append(s); return s; };
+
+  async function play(e) {
+    const D = Math.max(3000, Number(a.duration_ms) || 5000);
+    const p = platformInfo(e.platform);
+    const d = describe(e);
+    const user = short(e.user);
+
+    out.textContent = '';
+    granted.classList.remove('show');
+    g1.textContent = d.head;
+    g1.dataset.text = d.head;
+    g2.textContent = '';
+    const b = document.createElement('b');
+    b.textContent = user;
+    g2.append(b, ' ' + d.verb);
+    g2.classList.toggle('long', Array.from(user + d.verb).length > 34);
+    g3.textContent = '';
+    const plat = document.createElement('span');
+    plat.textContent = e.platform;
+    plat.style.color = p.color;
+    g3.append(plat, ...d.detail.map((x) => ' // ' + x));
+
+    win.classList.remove('off', 'flash');
+    win.classList.add('on');
+    rainStart();
+    await sleep(300);
+
+    // budget: typed lines take ~36% of the alert, the reveal holds for the rest
+    const T = D * 0.36;
+    await type(line(), `root@mainframe:~# ./hackerman --target ${e.platform} --user ${user}`, T * 0.42);
+    out.append('\n');
+    const l2 = line();
+    l2.textContent = '[*] bypassing firewall ';
+    const dots = line('dimmed');
+    await type(dots, '..................', T * 0.22);
+    line('ok').textContent = ' OK';
+    out.append('\n');
+    const l3 = line();
+    l3.textContent = `[*] ${d.task} `;
+    const barEl = line();
+    for (let i = 1; i <= 10; i++) {
+      barEl.textContent = '[' + '#'.repeat(i) + ' '.repeat(10 - i) + '] ' + i * 10 + '%';
+      await sleep((T * 0.3) / 10);
+    }
+
+    granted.classList.add('show');
+    win.classList.add('flash');
+    const elapsed = 300 + T + 60;
+    await sleep(Math.max(900, D - elapsed - 400));
+
+    win.classList.add('off');
+    await sleep(400);
+    win.classList.remove('on', 'off', 'flash');
+    granted.classList.remove('show');
+    rainStop();
+  }
+
+  const queue = [];
+  let busy = false;
+  async function drain() {
+    if (busy) return;
+    busy = true;
+    while (queue.length) {
+      try { await play(queue.shift()); } catch (err) { console.error(err); win.classList.remove('on', 'off', 'flash'); rainStop(); }
+      await sleep(350);
+    }
+    busy = false;
+  }
+
+  on((ev) => {
+    if (ev.type !== 'alert' || !KIND[ev.kind] || !a.kinds.includes(ev.kind)) return;
+    if (queue.length >= a.max_queue) return;
+    queue.push(ev);
+    drain();
+  });
+
+  connect({ chat: false, alerts: true, alertDelay: 600, alertEvery: 7500 });
+
+  // ?test=sub&user=someone&platform=twitch fires one alert, for checking placement in OBS.
+  if (qs.get('test')) {
+    emit({
+      type: 'alert', kind: qs.get('test'), platform: qs.get('platform') || 'twitch', user: qs.get('user') || 'test_user',
+      months: Number(qs.get('months')) || 0, tier: qs.get('tier') || '', count: Number(qs.get('count')) || 0, viewers: Number(qs.get('viewers')) || 0,
+    });
+  }
+})();
+</script>
+</body>
+</html>

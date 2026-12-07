@@ -1,15 +1,1 @@
-{
-    "bitrate": 40000,
-    "max_bitrate": 40000,
-    "rate_control": "CBR",
-    "preset2": "p5",
-    "tune": "ll",
-    "multipass": "disabled",
-    "profile": "main",
-    "bf": 0,
-    "lookahead": false,
-    "psycho_aq": true,
-    "keyint_sec": 1,
-    "gpu": 0,
-    "repeat_headers": true
-}
+{"rate_control":"CBR","bitrate":6000,"keyint_sec":2,"preset":"p5","tune":"hq","multipass":"qres","profile":"high","bf":2}

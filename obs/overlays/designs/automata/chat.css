@@ -1,0 +1,13 @@
+/* automata chat: a pixel window */
+.chat { border: 8px solid #fff3d6; background: rgba(23, 13, 43, 0.6); color: #fff3d6; font-size: 15px; box-shadow: 8px 8px 0 #0c0618; }
+.chat-bar { height: 30px; padding: 0 10px; background: #ff5fa2; color: #170d2b; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 4px solid #fff3d6; }
+.chat-bar::after { content: ""; margin-left: auto; width: 8px; height: 8px; background: #170d2b; box-shadow: -14px 0 0 #170d2b, -28px 0 0 #170d2b; }
+.chat-body { padding: 8px 10px; }
+.ln { line-height: 1.4; margin-top: 7px; }
+.tag { display: inline-block; width: 8px; height: 8px; margin-right: 8px; overflow: hidden; color: transparent; vertical-align: 1px; }
+.tag.tw { background: #b48cff; } .tag.kk { background: #7dff5f; } .tag.yt { background: #ff5c6c; }
+.who { font-weight: 700; display: block; }
+.who { display: inline; }
+.u0, .u3 { color: #ffd23f; } .u1, .u4 { color: #ff5fa2; } .u2, .u5 { color: #5fd4ff; }
+.sep::before { content: " "; }
+.msg { display: block; }

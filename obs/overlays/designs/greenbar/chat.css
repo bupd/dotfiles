@@ -1,0 +1,12 @@
+/* greenbar chat: a printed slip with bar shading */
+.chat { border: 5px solid #1d1b18; border-radius: 12px; background: rgba(251, 246, 233, 0.85); color: #1d1b18; font-size: 15px; box-shadow: 10px 10px 0 rgba(29, 27, 24, 0.88); overflow: visible; }
+.chat-bar { height: 34px; padding: 0 12px; background: #1d1b18; color: #f1ead8; font-family: "C059", "Nimbus Roman", "Liberation Serif", serif; font-size: 19px; font-style: italic; border-radius: 5px 5px 0 0; }
+.chat-title::after { content: ", printed live"; }
+.chat-bar::after { content: ""; margin-left: auto; width: 10px; height: 10px; background: #e8501f; }
+.chat-body { padding: 0; border-radius: 0 0 7px 7px; }
+.ln { line-height: 1.4; padding: 5px 12px; }
+.ln:nth-child(odd) { background: rgba(126, 176, 118, 0.30); }
+.tag { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-right: 6px; padding: 1px 4px; background: #1d1b18; color: #f1ead8; vertical-align: 1px; }
+.who { font-weight: 700; }
+.u1, .u4 { color: #b8380f; } .u2, .u5 { color: #23603a; }
+.sep::before { content: ": "; }

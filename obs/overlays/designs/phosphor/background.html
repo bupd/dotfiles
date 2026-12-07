@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>phosphor background</title>
+<!-- Opaque 1920x1080 background. Two text layers scroll upward at different speeds and a light band sweeps down.
+     The text is painted once; only transform animates. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../../fonts/JetBrainsMonoNerdFontMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #060b09; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+           background: radial-gradient(90% 80% at 50% 45%, #0b1711 0%, #060b09 70%);
+           font-family: "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace; }
+  pre { position: absolute; left: 0; top: 0; margin: 0; width: 1920px; white-space: pre; will-change: transform; }
+  #dump { font-size: 18px; line-height: 26px; padding-left: 22px; color: rgba(61, 255, 143, 0.13); animation: up-a 110s linear infinite; }
+  #log  { font-size: 22px; line-height: 44px; color: rgba(61, 255, 143, 0.30); animation: up-b 70s linear infinite; }
+  #log b { font-weight: 400; color: rgba(41, 240, 255, 0.34); }
+  #log i { font-style: normal; color: rgba(255, 207, 92, 0.34); }
+  @keyframes up-a { to { transform: translateY(-1248px); } }   /* 48 lines of 26px */
+  @keyframes up-b { to { transform: translateY(-1320px); } }   /* 30 lines of 44px */
+  .beam { position: absolute; left: 0; top: -280px; width: 1920px; height: 280px; will-change: transform;
+          background: linear-gradient(to bottom, rgba(61,255,143,0) 0%, rgba(61,255,143,0.075) 70%, rgba(190,255,220,0.13) 99%, rgba(61,255,143,0) 100%);
+          animation: sweep 9s linear infinite; }
+  @keyframes sweep { to { transform: translateY(1360px); } }
+  .scan { position: absolute; inset: 0; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.22) 0 1px, transparent 1px 3px); }
+  .vig  { position: absolute; inset: 0; background: radial-gradient(75% 75% at 50% 50%, transparent 55%, rgba(0,0,0,0.6) 100%); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <pre id="dump"></pre>
+  <pre id="log"></pre>
+  <div class="beam"></div>
+  <div class="scan"></div>
+  <div class="vig"></div>
+</div>
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const fit = () => { const s = Math.max(innerWidth / 1920, innerHeight / 1080); stage.style.transform = s === 1 ? 'none' : `scale(${s})`; };
+  addEventListener('resize', fit); fit();
+
+  let seed = 20261209;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const hx = (n, w) => n.toString(16).padStart(w, '0');
+
+  // hex dump, two records per row, the block repeated once so the loop is seamless
+  const rec = (addr) => {
+    let h = '', a = '';
+    for (let i = 0; i < 16; i++) {
+      const b = Math.floor(rnd() * 256);
+      h += hx(b, 2) + (i === 7 ? '  ' : ' ');
+      a += b > 32 && b < 127 && b !== 60 && b !== 38 ? String.fromCharCode(b) : '.';
+    }
+    return hx(addr, 8) + '  ' + h + ' |' + a + '|';
+  };
+  const rows = [];
+  for (let i = 0; i < 48; i++) rows.push(rec(0x4a3f00 + i * 32) + '      ' + rec(0x7ffe1000 + i * 32));
+  document.getElementById('dump').textContent = rows.concat(rows).join('\n');
+
+  // sparse log lines at random indents
+  const lines = [
+    '$ make test', '<b>ok</b>    internal/cache    0.412s', '[  12.4031] sched: worker 7 picked job 0x3fa2', '<i>warn</i>  retry 2/5 upstream timeout',
+    '$ git push origin main', 'listening on :8080', '[  48.9917] gc: 12ms pause, heap 84MB', '<b>PASS</b>  248 tests, 0 failed',
+    '$ ssh build@ci-04', 'accepted publickey for build', '<i>SIGTERM</i> received, draining', '$ tail -f /var/log/chat', 'pid 4127 exited with 0',
+    '<b>ok</b>    internal/proxy    1.207s', '$ strace -c ./server',
+  ];
+  const out = [];
+  for (let i = 0; i < 30; i++) out.push(i % 2 ? '' : ' '.repeat(Math.floor(rnd() * 100)) + lines[(i / 2) % lines.length | 0]);
+  document.getElementById('log').innerHTML = out.concat(out).join('\n');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>automata background</title>
+<!-- Opaque 1920x1080 background. Conway's Game of Life on a 240x135 grid, drawn to one small canvas and scaled up
+     eight times with hard pixel edges. The world steps eight times a second and is drawn only when it steps.
+     ?step=<ms> changes the step time, ?warm=<n> sets how many steps run before the first frame. -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #170d2b; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c" width="240" height="135"></canvas>
+<script>
+(() => {
+  const W = 240, H = 135, N = W * H;
+  const STEP = Math.max(40, Number(new URLSearchParams(location.search).get('step')) || 125);
+  const ctx = document.getElementById('c').getContext('2d', { alpha: false });
+  const img = ctx.createImageData(W, H);
+  const px = new Uint32Array(img.data.buffer);
+  let a = new Uint8Array(N), b = new Uint8Array(N);
+  const age = new Uint8Array(N);    // steps alive
+  const OLD = 160;                  // steps a cell may sit unchanged
+  const fade = new Uint8Array(N);   // steps since death, for the trail
+
+  // colours as 0xAABBGGRR
+  const rgb = (h) => 0xff000000 | ((h & 0xff) << 16) | (h & 0xff00) | (h >> 16);
+  const BG = rgb(0x170d2b), GRID = rgb(0x1c1034);
+  const LIVE = [0xffd9a8, 0xff7ab0, 0xf0559f, 0xb9479b, 0x86408f, 0x5d3a86].map(rgb);
+  const TRAIL = [0x45266a, 0x3a2060, 0x301b54, 0x281748, 0x21133d, 0x1c1034].map(rgb);
+
+  const stamp = (cells, x, y) => { for (const [dx, dy] of cells) a[((y + dy + H) % H) * W + (x + dx + W) % W] = 1; };
+  const GLIDER = [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]];
+  const RPENT = [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
+  const LWSS = [[1, 0], [4, 0], [0, 1], [0, 2], [4, 2], [0, 3], [1, 3], [2, 3], [3, 3]];
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const seed = (k) => { for (let i = 0; i < k; i++) stamp([GLIDER, RPENT, LWSS, RPENT][rnd(4)], rnd(W), rnd(H)); };
+  seed(70);
+
+  let gen = 0;
+  function step() {
+    let pop = 0;
+    for (let y = 0; y < H; y++) {
+      const up = ((y + H - 1) % H) * W, mid = y * W, dn = ((y + 1) % H) * W;
+      for (let x = 0; x < W; x++) {
+        const l = (x + W - 1) % W, r = (x + 1) % W;
+        const n = a[up + l] + a[up + x] + a[up + r] + a[mid + l] + a[mid + r] + a[dn + l] + a[dn + x] + a[dn + r];
+        const i = mid + x, was = a[i], now = n === 3 || (was && n === 2) ? 1 : 0;
+        b[i] = now;
+        if (now && was && age[i] >= OLD) { b[i] = 0; fade[i] = 1; }   // still lifes retire, so the board never silts up
+        else if (now) { age[i] = was ? age[i] + 1 : 0; fade[i] = 0; pop++; }
+        else if (was) fade[i] = 1;
+        else if (fade[i]) fade[i] = fade[i] >= 6 ? 0 : fade[i] + 1;
+      }
+    }
+    [a, b] = [b, a];
+    gen++;
+    // keep the world busy: drop a new pattern now and then, more when the population thins out
+    if (gen % 10 === 0) seed(1);
+    if (pop < N * 0.02) seed(6);
+  }
+  function draw() {
+    for (let i = 0; i < N; i++) px[i] = a[i] ? LIVE[age[i] > 5 ? 5 : age[i]] : fade[i] ? TRAIL[fade[i] - 1] : (((i % W) + ((i / W) | 0)) & 1 ? BG : GRID);
+    ctx.putImageData(img, 0, 0);
+  }
+  let last = 0;
+  function tick(t) {
+    requestAnimationFrame(tick);
+    if (t - last < STEP) return;
+    last = t;
+    step(); draw();
+  }
+  const warm = Number(new URLSearchParams(location.search).get('warm') ?? 150);
+  for (let i = 0; i < warm; i++) step();
+  draw();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

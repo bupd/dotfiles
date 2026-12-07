@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ticker overlay</title>
+<!-- Bottom ticker. The whole viewport is the strip, so the OBS source size sets its size (for example 1920x44).
+     ticker.html?theme=<design>&speed=70&label=NOW
+     Without theme the look follows the current OBS scene: a scene whose name contains phosphor, branch,
+     blueprint, greenbar or automata gets that look, any other scene the neutral one.
+     Text comes from ticker.txt, one item per line, re-read every 10 seconds. ticker-control.html edits it
+     from an OBS dock. ?text=a|b overrides the file.
+     The Custom CSS box of the OBS source overrides both: :root { --now: "what is on"; --next: "what follows"; }
+     --next items get the "next" tag. --ticker: "first item | second item"; is the plain form, used when
+     neither --now nor --next is set. Optional: --ticker-speed: 70; and --ticker-label: "NOW";.
+     The page looks at those once a second.
+     One element moves, with a transform animation that runs on the compositor. Script runs only when the
+     text changes or the source is resized. -->
+<link rel="stylesheet" href="overlay.css">
+<style>
+  html.bg body { background:
+    repeating-linear-gradient(to bottom, rgba(255,255,255,0.10) 0 2px, transparent 2px 9px),
+    linear-gradient(90deg, #14151c 0 34%, #c5c9d6 34% 46%, #2a4a7a 46% 66%, #e9e4d4 66% 78%, #3a1d4a 78% 90%, #0b2a16 90%); }
+
+  /* Structure and the default look, which follows the default chat panel. */
+  #strip { position: absolute; inset: 0; display: flex; align-items: stretch; overflow: hidden; white-space: nowrap; line-height: 1;
+           font-size: clamp(13px, calc(100vh * var(--k, 0.46)), 32px);
+           border: 1px solid rgba(61, 255, 143, 0.28); border-radius: 8px; background: rgba(6, 11, 9, 0.5); color: var(--fg); }
+  #strip[hidden] { display: none; }
+  .label { flex: none; display: flex; align-items: center; padding: 0 0.7em; font-weight: 700; color: var(--green);
+           background: rgba(61, 255, 143, 0.10); border-right: 1px solid rgba(61, 255, 143, 0.22); }
+  .label[hidden] { display: none; }
+  .view { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  .track { position: absolute; left: 0; top: 0; height: 100%; display: flex; align-items: center; will-change: transform; }
+  .it { flex: none; display: flex; align-items: center; }
+  .track { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+  .sep { flex: none; font-style: normal; margin: 0 1.1em; color: var(--dim); }
+  .sep::before { content: "//"; }
+  .tag { margin-right: 0.6em; font-weight: 700; color: var(--amber); }
+  .tag::after { content: ":"; }
+  .hash, .lvl, .dot, .end { display: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* phosphor: a log tail on a raw console. Inverse label, numbered log lines, block cursor where the text comes in. */
+  [data-theme="phosphor"] #strip { border: 1px solid #2bd476; background: rgba(1, 7, 4, 0.45); color: #dcffe9; }
+  [data-theme="phosphor"] #strip::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0, transparent 2px, rgba(0, 0, 0, 0.2) 2px, rgba(0, 0, 0, 0.2) 3px); }
+  [data-theme="phosphor"] .label { padding: 0 0.65em; background: #2bd476; color: #010704; border: 0; text-transform: uppercase; }
+  [data-theme="phosphor"] .sep { margin: 0; width: 3ch; }
+  [data-theme="phosphor"] .sep::before, [data-theme="phosphor"] .tag { display: none; }
+  [data-theme="phosphor"] .hash { display: inline; margin-right: 1ch; color: #58c98a; }
+  [data-theme="phosphor"] .lvl { display: inline; margin-right: 1ch; font-weight: 700; white-space: pre; color: #3dff8f; }
+  [data-theme="phosphor"] .tagged .lvl { color: #ffb53d; }
+  [data-theme="phosphor"] .tx { text-shadow: 0 0 4px rgba(61, 255, 143, 0.35), 0 1px 2px #000; }
+  [data-theme="phosphor"] .hash, [data-theme="phosphor"] .lvl { text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+  [data-theme="phosphor"] .end { display: flex; align-items: center; padding: 0 0.55em 0 0.35em; }
+  [data-theme="phosphor"] .end::before { content: ""; width: 0.6em; height: 1.1em; background: #3dff8f; animation: blink 1s steps(1) infinite; }
+
+  /* branch: one line of a commit log. Branch pill, graph line, coloured commit dots, short hashes. */
+  [data-theme="branch"] #strip { --k: 0.43; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: min(22px, 50vh); background: rgba(17, 19, 38, 0.5); color: #e8e9f5;
+    font-family: "Adwaita Sans", "Noto Sans", "Liberation Sans", sans-serif; }
+  [data-theme="branch"] .label { padding: 0 0.2em 0 0.4em; background: none; border: 0; }
+  [data-theme="branch"] .lt { display: flex; align-items: center; gap: 0.4em; padding: 0.3em 0.8em; border-radius: 999px; background: #8b7bff; color: #111326; font-size: 0.82em; text-transform: lowercase; }
+  [data-theme="branch"] .lt::before { content: "\e0a0"; font-family: "OverlayMono", monospace; font-weight: 400; }
+  [data-theme="branch"] .sep { margin: 0 0 0 0.9em; width: 2.4em; height: 2px; background: rgba(139, 123, 255, 0.7); }
+  [data-theme="branch"] .sep::before { content: none; }
+  [data-theme="branch"] .dot { display: block; flex: none; width: 0.62em; height: 0.62em; margin-right: 0.6em; border-radius: 50%; background: #111326; border: 2px solid #8b7bff; }
+  [data-theme="branch"] .k0 .dot, [data-theme="branch"] .k3 .dot { border-color: #22d3ee; }
+  [data-theme="branch"] .k1 .dot, [data-theme="branch"] .k4 .dot { border-color: #f472b6; }
+  [data-theme="branch"] .hash { display: inline; margin-right: 0.7em; font: 0.72em "OverlayMono", monospace; color: #a9acc9; }
+  [data-theme="branch"] .tag { margin-right: 0.6em; padding: 0.18em 0.65em; border: 1px solid currentColor; border-radius: 999px; font-size: 0.74em; color: #c4f06a; }
+  [data-theme="branch"] .tag::after { content: none; }
+  [data-theme="branch"] .tx { font-weight: 600; }
+  [data-theme="branch"] .track { text-shadow: 0 1px 2px rgba(4, 5, 14, 0.95); }
+
+  /* blueprint: the title block of a drawing. Ruled cells, ruler ticks along the bottom, dimension marks between items. */
+  [data-theme="blueprint"] #strip { --k: 0.42; border: 2px solid #eaf2ff; border-radius: 4px; color: #eaf2ff;
+    background: repeating-linear-gradient(90deg, rgba(234, 242, 255, 0.45) 0 1px, transparent 1px 24px) 0 100% / 100% 4px no-repeat, rgba(13, 45, 107, 0.5); }
+  [data-theme="blueprint"] .label { padding: 0 1em; background: rgba(13, 45, 107, 0.55); border-right: 2px solid #eaf2ff; color: #ffd84a; font-size: 0.74em; letter-spacing: 0.18em; text-transform: uppercase; }
+  [data-theme="blueprint"] .sep { margin: 0 1.2em; width: 2.8em; height: 0.72em; border: solid rgba(234, 242, 255, 0.85); border-width: 0 1px;
+    background: linear-gradient(rgba(234, 242, 255, 0.85), rgba(234, 242, 255, 0.85)) 50% 50% / 100% 1px no-repeat; }
+  [data-theme="blueprint"] .sep::before { content: none; }
+  [data-theme="blueprint"] .tag { margin-right: 0.7em; padding: 0.2em 0.45em; border: 1px solid currentColor; font-size: 0.66em; letter-spacing: 0.1em; text-transform: uppercase; color: #9ff0ff; }
+  [data-theme="blueprint"] .tag::after { content: none; }
+  [data-theme="blueprint"] .track { text-shadow: 0 1px 2px rgba(4, 18, 52, 0.95); }
+  [data-theme="blueprint"] .end { display: flex; align-items: center; padding: 0 1em; background: rgba(13, 45, 107, 0.55); border-left: 1px solid #eaf2ff; color: #ffd84a; font-size: 0.62em; letter-spacing: 0.18em; }
+  [data-theme="blueprint"] .end::before { content: "REV A"; }
+
+  /* greenbar: a printed tape. Solid paper, ink border, hard shadow, a green bar under every other item, tear lines between. */
+  [data-theme="greenbar"] #strip { --k: 0.42; inset: 0 5px 5px 0; border: 3px solid #1d1b18; border-radius: 8px; background: #fbf6e9; color: #1d1b18; box-shadow: 5px 5px 0 rgba(29, 27, 24, 0.88); }
+  [data-theme="greenbar"] .label { gap: 0.5em; padding: 0 0.7em; background: #1d1b18; color: #f1ead8; border: 0; font: italic 400 1.12em "C059", "Nimbus Roman", "Liberation Serif", serif; }
+  [data-theme="greenbar"] .label::after { content: ""; width: 0.42em; height: 0.42em; background: #e8501f; }
+  [data-theme="greenbar"] .track { align-items: stretch; }
+  [data-theme="greenbar"] .it { padding: 0 1.3em; border-left: 2px dashed rgba(29, 27, 24, 0.5); }
+  [data-theme="greenbar"] .it.odd { background: rgba(126, 176, 118, 0.30); }
+  [data-theme="greenbar"] .sep { display: none; }
+  [data-theme="greenbar"] .tag { margin-right: 0.7em; padding: 0.22em 0.5em; background: #1d1b18; color: #f1ead8; font-size: 0.68em; text-transform: uppercase; }
+  [data-theme="greenbar"] .tag::after { content: none; }
+  [data-theme="greenbar"] .tx { font-weight: 700; }
+  [data-theme="greenbar"] .track { text-shadow: none; }
+
+  /* automata: a pixel marquee. Thick cream border, pink label block, hard pixel shadows, a glider between items. */
+  [data-theme="automata"] #strip { --k: 0.42; --c: 4px; inset: 0 4px 4px 0; border: 4px solid #fff3d6; border-radius: 0; background: rgba(23, 13, 43, 0.5); color: #fff3d6; box-shadow: 4px 4px 0 #0c0618; }
+  [data-theme="automata"] .label { padding: 0 0.8em; background: #ff5fa2; color: #170d2b; border-right: 4px solid #fff3d6; letter-spacing: 0.12em; text-transform: uppercase; }
+  [data-theme="automata"] .sep { margin: 0 1.3em; width: calc(var(--c) * 3); height: calc(var(--c) * 3); position: relative; }
+  [data-theme="automata"] .sep::before { content: ""; position: absolute; left: 0; top: 0; width: var(--c); height: var(--c); color: #ff5fa2;
+    box-shadow: var(--c) 0 0 currentColor, calc(var(--c) * 2) var(--c) 0 currentColor, 0 calc(var(--c) * 2) 0 currentColor,
+                var(--c) calc(var(--c) * 2) 0 currentColor, calc(var(--c) * 2) calc(var(--c) * 2) 0 currentColor; }
+  [data-theme="automata"] .tag { margin-right: 0.8em; padding: 0.2em 0.45em; background: #ffd23f; color: #170d2b; font-size: 0.72em; letter-spacing: 0.1em; text-transform: uppercase; text-shadow: none; }
+  [data-theme="automata"] .tag::after { content: none; }
+  [data-theme="automata"] .tx { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 2px 2px 0 #0c0618; }
+  @media (max-height: 39px) {
+    [data-theme="automata"] #strip { --c: 3px; inset: 0 3px 3px 0; border-width: 3px; box-shadow: 3px 3px 0 #0c0618; }
+    [data-theme="automata"] .label { border-right-width: 3px; }
+    [data-theme="greenbar"] #strip { inset: 0 4px 4px 0; border-width: 2px; box-shadow: 4px 4px 0 rgba(29, 27, 24, 0.88); }
+  }
+</style>
+</head>
+<body>
+<div id="strip" hidden>
+  <div class="label" id="label"><span class="lt" id="lt"></span></div>
+  <div class="view" id="view"><div class="track" id="track"></div></div>
+  <div class="end"></div>
+</div>
+<script>
+(async () => {
+  const qs = new URLSearchParams(location.search);
+  const THEMES = ['phosphor', 'branch', 'blueprint', 'greenbar', 'automata'];
+  const fixedTheme = THEMES.includes(qs.get('theme')) ? qs.get('theme') : '';
+  let theme = fixedTheme;
+  if (theme) document.documentElement.dataset.theme = theme;
+  if (qs.get('bg') === '1') document.documentElement.classList.add('bg');
+
+  const num = (key, fallback, min, max) => {
+    const n = Number(qs.get(key));
+    return qs.get(key) && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  const fixedSpeed = num('speed', 0, 5, 2000);      // px per second; when absent, "# speed: N" in the file, then 70
+  let speed = fixedSpeed || 70;
+  const poll = num('poll', 10, 1, 3600) * 1000;     // how often the text file is read again
+  const file = /^[\w.-]+\.txt$/.test(qs.get('file') || '') ? qs.get('file') : 'ticker.txt';
+
+  const strip = document.getElementById('strip');
+  const view = document.getElementById('view');
+  const track = document.getElementById('track');
+  const urlLabel = qs.has('label') ? qs.get('label') : 'NOW';
+  let label = null;
+  const setLabel = (text) => {
+    if (text === label) return false;
+    label = text;
+    document.getElementById('lt').textContent = text;
+    document.getElementById('label').hidden = !text.trim();
+    return true;
+  };
+  setLabel(urlLabel);
+  const fs = num('fs', 0, 8, 200);
+  if (fs) strip.style.fontSize = fs + 'px';
+
+  // Widths are measured, so the fonts have to be in before the first build.
+  await Promise.all([document.fonts.load('400 16px OverlayMono'), document.fonts.load('700 16px OverlayMono')]).catch(() => {});
+
+  const lines = (text) => text.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
+  const fileSpeed = (text) => {
+    const m = /^#\s*speed\s*:\s*(\d{1,4})\s*$/im.exec(text);
+    return m ? Math.min(2000, Math.max(5, Number(m[1]))) : 70;
+  };
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const hash7 = (s) => {
+    let h = 2166136261;
+    for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+    return h.toString(16).padStart(8, '0').slice(0, 7);
+  };
+  // "next: something" becomes a tag plus text. phosphor shows the tag as a log level, [NEXT], and [ OK ] when there is none.
+  const level = (tag) => {
+    const t = (tag || 'ok').toUpperCase();
+    const pad = Math.max(0, 4 - t.length);
+    return '[' + ' '.repeat(Math.ceil(pad / 2)) + t + ' '.repeat(Math.floor(pad / 2)) + ']';
+  };
+  function unit(text, i) {
+    const m = /^([A-Za-z][A-Za-z0-9 ]{1,9}):\s+(\S.*)$/.exec(text);
+    const u = el('span', 'it k' + (i % 6) + (i % 2 ? ' odd' : '') + (m ? ' tagged' : ''));
+    u.append(el('i', 'sep'), el('i', 'dot'),
+      el('span', 'hash', theme === 'phosphor' ? (0x0a40 + i).toString(16).padStart(4, '0') : hash7(text)),
+      el('span', 'lvl', level(m && m[1])));
+    if (m) u.append(el('span', 'tag', m[1]));
+    u.append(el('span', 'tx', m ? m[2] : text));
+    return u;
+  }
+
+  // The track holds a lead of P pixels (what was on screen when the text last changed) and then the run
+  // repeated. It moves from startX to P once and then loops over one run width W for ever.
+  let S = { units: [], startX: 0, P: 0, W: 0, T0: 0, anims: [] };
+  const now = () => document.timeline.currentTime || 0;
+  const pos = () => {
+    if (!S.W) return 0;
+    const x = S.startX + (now() - S.T0) * speed / 1000;
+    return x < S.P ? x : S.P + (x - S.P) % S.W;
+  };
+
+  function build(items, keep, newSpeed) {
+    const viewW = view.clientWidth;
+    const x = pos();   // where the track is now, at the speed it has been moving
+    speed = newSpeed;
+    // Keep the units that are on screen right now, in place. The new text follows the last of them.
+    const kept = keep ? S.units.filter((u) => u.left + u.width > x && u.left < x + viewW) : [];
+    const startX = kept.length ? x - kept[0].left : 0;
+    for (const a of S.anims) a.cancel();
+    const stay = new Set(kept.map((u) => u.el));
+    for (const node of [...track.children]) if (!stay.has(node)) node.remove();
+
+    // An odd run is doubled so that alternating bars still alternate across the loop point.
+    const run = items.length % 2 ? items.concat(items) : items;
+    const add = () => run.forEach((text, i) => track.append(unit(text, i)));
+    add(); add();
+    const base = track.getBoundingClientRect().left;
+    const box = [...track.children].map((n) => { const r = n.getBoundingClientRect(); return { el: n, left: r.left - base, width: r.width }; });
+    const P = box[kept.length].left;
+    const W = box[kept.length + run.length].left - P;
+    if (!(W > 0)) { S = { units: [], startX: 0, P: 0, W: 0, T0: 0, anims: [] }; return; }
+    // Enough copies that the strip stays covered through the whole loop: (copies - 1) * W >= viewW.
+    const copies = Math.max(2, Math.ceil(viewW / W) + 1);
+    for (let c = 2; c < copies; c++) {
+      add();
+      for (let i = 0; i < run.length; i++) {
+        const first = box[kept.length + i];
+        box.push({ el: track.children[kept.length + c * run.length + i], left: first.left + c * W, width: first.width });
+      }
+    }
+
+    const T0 = now();
+    const lead = (P - startX) / speed * 1000;
+    const at = (px) => ({ transform: 'translate3d(' + -px + 'px,0,0)' });
+    const anims = [];
+    if (lead > 0) anims.push(track.animate([at(startX), at(P)], { duration: lead, easing: 'linear' }));
+    anims.push(track.animate([at(P), at(P + W)], { duration: W / speed * 1000, delay: Math.max(0, lead), iterations: Infinity, easing: 'linear' }));
+    for (const a of anims) a.startTime = T0;
+    S = { units: box, startX, P, W, T0, anims };
+    strip.dataset.run = W.toFixed(2);
+    strip.dataset.copies = copies;
+    strip.dataset.view = viewW;
+  }
+
+  let current = null, shown = [];
+  function apply(items, keep = true, newSpeed = speed) {
+    const key = JSON.stringify([items, newSpeed]);
+    if (key === current) return;
+    const wasShown = !strip.hidden;
+    current = key;
+    shown = items;
+    strip.hidden = !items.length;
+    if (!items.length) {
+      for (const a of S.anims) a.cancel();
+      track.textContent = '';
+      S = { units: [], startX: 0, P: 0, W: 0, T0: 0, anims: [] };
+      speed = newSpeed;
+      return;
+    }
+    build(items, keep && wasShown, newSpeed);
+  }
+  // Every width changes with the text size or the look, so those start again from the current text.
+  const restart = () => { const items = shown; current = null; apply(items, false); };
+
+  // Font size follows the height, so every width changes on resize: start again from the current text.
+  let timer = 0;
+  addEventListener('resize', () => {
+    clearTimeout(timer);
+    timer = setTimeout(restart, 150);
+  });
+
+  // Inside OBS, with no theme in the URL, the look follows the scene: one shared source serves every scene.
+  // getCurrentScene and obsSceneChanged are the browser source API. Outside OBS none of this runs.
+  const setTheme = (name) => {
+    if (name === theme) return;
+    theme = name;
+    if (name) document.documentElement.dataset.theme = name; else delete document.documentElement.dataset.theme;
+    if (current) restart();
+  };
+  const sceneTheme = (scene) => {
+    const name = String((scene && scene.name) || '').toLowerCase();
+    return THEMES.find((t) => name.includes(t)) || '';
+  };
+  if (!fixedTheme && window.obsstudio) {
+    try {
+      addEventListener('obsSceneChanged', (e) => { try { setTheme(sceneTheme(e.detail)); } catch (err) { console.warn('ticker: scene change ignored', err); } });
+      if (typeof window.obsstudio.getCurrentScene === 'function') {
+        window.obsstudio.getCurrentScene((scene) => { try { setTheme(sceneTheme(scene)); } catch (err) { console.warn('ticker: scene read failed', err); } });
+      }
+    } catch (err) { console.warn('ticker: OBS scene API not usable, keeping the neutral look', err); }
+  }
+
+  // Three sources of text, first one that has any wins: custom properties on the root element (the Custom
+  // CSS box of the OBS source), ?text= in the URL, the saved file. Speed and label work the same way.
+  // In the CSS, --now holds the current items and --next the ones shown with the "next" tag. --ticker is
+  // a plain list and is used only when neither of those two has text.
+  const split = (text) => text.split(/\r?\n|\|/).map((s) => s.trim()).filter(Boolean);
+  const urlItems = qs.get('text') ? split(qs.get('text')) : null;
+  let fileItems = null, fileSpd = 70;
+  let css = { key: null, items: [], speed: 0, label: null };
+  const refresh = (keep = true) => {
+    const items = css.items.length ? css.items : urlItems || fileItems;
+    if (items) apply(items, keep, css.speed || fixedSpeed || fileSpd);
+  };
+
+  // A custom property comes back as it was written. Quoted strings, one or several in a row, lose their
+  // quotes and CSS escapes (\" \\ \27 and so on). A value without quotes is taken as it stands.
+  const cssStrings = (value) => {
+    const raw = value.trim().slice(0, 4000);
+    if (!raw) return [];
+    if (raw[0] !== '"' && raw[0] !== "'") return [raw];
+    const out = [];
+    let i = 0;
+    while (i < raw.length) {
+      const q = raw[i];
+      if (q !== '"' && q !== "'") { i++; continue; }
+      let s = '';
+      for (i++; i < raw.length && raw[i] !== q; i++) {
+        if (raw[i] !== '\\') { s += raw[i]; continue; }
+        const hex = /^[0-9a-fA-F]{1,6}/.exec(raw.slice(i + 1, i + 7));
+        if (hex) {
+          const cp = parseInt(hex[0], 16);
+          s += cp && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : '�';
+          i += hex[0].length;
+          if (/\s/.test(raw[i + 1] || '')) i++;
+        } else if (raw[i + 1] === '\n') i++;
+        else if (i + 1 < raw.length) s += raw[++i];
+      }
+      i++;
+      out.push(s);
+    }
+    return out;
+  };
+
+  // OBS adds the Custom CSS after the page has loaded, so the properties are looked at again and again.
+  // Reading a custom property from a live computed style does no layout, and nothing else happens while
+  // the strings are the same as last time.
+  const rootStyle = getComputedStyle(document.documentElement);
+  const born = performance.now();
+  const readCss = () => {
+    const raw = ['--ticker', '--ticker-speed', '--ticker-label', '--now', '--next'].map((p) => rootStyle.getPropertyValue(p).trim());
+    const key = raw.join('\u0000');
+    if (key === css.key) return;
+    const n = parseFloat(cssStrings(raw[1]).join(''));
+    const nowNext = cssStrings(raw[3]).flatMap(split).concat(cssStrings(raw[4]).flatMap(split).map((t) => 'next: ' + t));
+    css = {
+      key,
+      items: nowNext.length ? nowNext : cssStrings(raw[0]).flatMap(split),
+      speed: Number.isFinite(n) ? Math.min(2000, Math.max(5, n)) : 0,
+      label: raw[2] ? cssStrings(raw[2]).join(' ') : null,   // --ticker-label: ""; removes the label
+    };
+    // A new label changes the room the text has, so that starts again. So does anything in the first
+    // seconds, when the CSS from OBS lands just after the saved text and should replace it at once.
+    const relabelled = setLabel(css.label ?? urlLabel);
+    if (relabelled) current = null;
+    refresh(!relabelled && performance.now() - born > 3000);
+  };
+  const watchCss = () => {
+    try { readCss(); } catch (err) { console.warn('ticker: custom properties not readable', err); }
+    setTimeout(watchCss, performance.now() - born < 3000 ? 250 : 1000);
+  };
+
+  // A failed read keeps whatever is showing. An empty file hides the strip.
+  const read = async () => {
+    try {
+      const r = await fetch(file, { cache: 'no-store' });
+      if (!r.ok) return;
+      const text = await r.text();
+      fileItems = lines(text);
+      fileSpd = fileSpeed(text);
+      refresh();
+    } catch (e) { /* server away, try again next time */ }
+  };
+  try { readCss(); } catch (err) { console.warn('ticker: custom properties not readable', err); }
+  if (!urlItems) {
+    await read();
+    setInterval(read, poll);
+  }
+  watchCss();
+})();
+</script>
+</body>
+</html>

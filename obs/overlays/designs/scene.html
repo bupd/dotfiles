@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>scene mock</title>
+<!-- Mock of the full stream scene for one design: scene.html?d=<id>
+     The terminal, webcam and chat here are placeholders. Only background.html and frame.html go into OBS. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../fonts/JetBrainsMonoNerdFontMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+  @font-face { font-family: "OverlayMono"; src: url("../fonts/JetBrainsMonoNerdFontMono-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+           font-family: "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace; }
+  iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; pointer-events: none; }
+
+  /* placeholder screen capture: editor on the left, shell on the right, status bar below */
+  .screen { position: absolute; overflow: hidden; background: #14151c; color: #c5c9d6; display: flex; flex-direction: column;
+            font-size: 19px; line-height: 29px; }
+  .panes { flex: 1; min-height: 0; display: flex; }
+  .ed { flex: 62; min-width: 0; padding: 10px 0; border-right: 1px solid #2a2c39; overflow: hidden; white-space: pre; }
+  .ed .l { display: block; padding-left: 14px; }
+  .ed .l.cur { background: #1c1e29; }
+  .ed .no { display: inline-block; width: 3ch; margin-right: 2ch; text-align: right; color: #454859; }
+  .ed .cur .no { color: #c9a45c; }
+  .sh { flex: 38; min-width: 0; padding: 10px 16px; overflow: hidden; white-space: pre; color: #a4a9ba; }
+  .k { color: #b392f0; } .s { color: #9ccf8a; } .c { color: #5d6275; font-style: italic; } .f { color: #79b8ff; } .n { color: #e6a56a; }
+  .ok { color: #9ccf8a; } .er { color: #f07a85; } .pr { color: #79b8ff; font-weight: 700; } .dim { color: #5d6275; }
+  .caret { display: inline-block; width: 0.6em; height: 1.1em; vertical-align: -0.2em; background: #c5c9d6; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .status { flex: none; height: 30px; display: flex; align-items: center; gap: 18px; padding: 0 14px; font-size: 15px; background: #1d1f2b; color: #7f8499; white-space: nowrap; }
+  .status b { color: #14151c; background: #79b8ff; padding: 0 10px; line-height: 30px; margin-left: -14px; }
+  .status .r { margin-left: auto; }
+
+  /* placeholder webcam */
+  .cam { position: absolute; overflow: hidden; background: radial-gradient(120% 90% at 70% 20%, #4a4f63 0%, #2a2e3d 45%, #14161e 100%); }
+  .cam svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; animation: sway 7s ease-in-out infinite alternate; }
+  @keyframes sway { from { transform: translateX(-1.5%); } to { transform: translateX(1.5%) translateY(0.8%); } }
+
+  /* chat placeholder: structure only, the look comes from <design>/chat.css */
+  .chat { position: absolute; display: flex; flex-direction: column; overflow: hidden; font-size: 16px; }
+  .chat-bar { flex: none; display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+  .chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+  .ln { overflow-wrap: anywhere; animation: ln-in 0.2s ease-out; }
+  @keyframes ln-in { from { opacity: 0; transform: translateY(0.4em); } }
+  .hash, .chat-dots, .chat-prompt { display: none; }
+</style>
+<link rel="stylesheet" id="chatcss">
+</head>
+<body>
+<div id="stage">
+  <iframe id="bg"></iframe>
+  <div class="screen" id="screen">
+    <div class="panes"><div class="ed" id="ed"></div><div class="sh" id="sh"></div></div>
+    <div class="status"><b>NORMAL</b><span>internal/cache/store.go</span><span class="dim">go</span><span class="r">utf-8</span><span>42:17</span><span>0:nvim* 1:zsh 2:logs</span></div>
+  </div>
+  <iframe id="frame-screen"></iframe>
+  <div class="cam" id="cam">
+    <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMax slice"><circle cx="80" cy="38" r="17" fill="#0d0f15"/><path d="M38 90c2-24 18-33 42-33s40 9 42 33z" fill="#0d0f15"/></svg>
+  </div>
+  <iframe id="frame-cam"></iframe>
+  <div class="chat" id="chat">
+    <div class="chat-bar"><span class="chat-dots"><i></i><i></i><i></i></span><span class="chat-title" id="chat-title">chat</span></div>
+    <div class="chat-body"><div id="log"></div><div class="chat-prompt"><span class="ps">stream@live</span><span class="host">:~$</span><span class="cursor"></span></div></div>
+  </div>
+</div>
+<script src="designs.js"></script>
+<script>
+(() => {
+  const id = new URLSearchParams(location.search).get('d');
+  const d = window.DESIGNS.find((x) => x.id === id) || window.DESIGNS[0];
+  const $ = (s) => document.getElementById(s);
+  const stage = $('stage');
+  const fit = () => {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+  };
+  addEventListener('resize', fit); fit();
+
+  const place = (el, r) => {
+    el.style.left = r[0] + 'px'; el.style.top = r[1] + 'px'; el.style.width = r[2] + 'px'; el.style.height = r[3] + 'px';
+    if (r[4] != null) el.style.borderRadius = r[4] + 'px';
+  };
+  place($('screen'), d.screen); place($('cam'), d.cam); place($('chat'), d.chat);
+  document.title = d.id;
+  $('chatcss').href = d.id + '/chat.css';
+  $('bg').src = d.id + '/background.html';
+  // one frame source per rectangle, layered the way OBS would stack them: screen, its frame, webcam, its frame
+  const frame = (r, label) => `${d.id}/frame.html?x=${r[0]}&y=${r[1]}&w=${r[2]}&h=${r[3]}&r=${r[4]}&label=${label}`;
+  $('frame-screen').src = frame(d.screen, 'screen');
+  $('frame-cam').src = frame(d.cam, 'cam');
+
+  // placeholder editor
+  const code = `package cache
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// Store keeps recently pulled blobs in memory and evicts by age.
+type Store struct {
+	mu      sync.RWMutex
+	entries map[string]*entry
+	ttl     time.Duration
+	hits    uint64
+}
+
+func New(ttl time.Duration) *Store {
+	s := &Store{entries: make(map[string]*entry), ttl: ttl}
+	go s.sweep(context.Background(), 30*time.Second)
+	return s
+}
+
+// Get returns the blob for a digest, or false when it has expired.
+func (s *Store) Get(digest string) ([]byte, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	e, ok := s.entries[digest]
+	if !ok || time.Since(e.at) > s.ttl {
+		return nil, false
+	}
+	s.hits++
+	return e.data, true
+}
+
+func (s *Store) sweep(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			s.evict(now)
+		}
+	}
+}`;
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const hl = (t) => esc(t).replace(/(\/\/.*)|("[^"]*")|\b(package|import|type|struct|func|go|return|defer|if|for|select|case|map|make|nil|false|true)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g,
+    (m, c, s, k, n, f) => c ? `<span class="c">${c}</span>` : s ? `<span class="s">${s}</span>` : k ? `<span class="k">${k}</span>` : n ? `<span class="n">${n}</span>` : `<span class="f">${f}</span>`);
+  $('ed').innerHTML = code.split('\n').map((l, i) =>
+    `<span class="l${i === 30 ? ' cur' : ''}"><span class="no">${i + 12}</span>${hl(l.replace(/\t/g, '    '))}</span>`).join('');
+  $('sh').innerHTML = [
+    '<span class="pr">~/src/registry</span> <span class="dim">main</span> $ go test ./internal/...',
+    '<span class="ok">ok</span>    registry/internal/cache     0.412s',
+    '<span class="ok">ok</span>    registry/internal/digest    0.038s',
+    '<span class="er">FAIL</span>  registry/internal/proxy     1.207s',
+    '<span class="dim">--- FAIL: TestUpstreamTimeout (1.00s)</span>',
+    '<span class="dim">    proxy_test.go:88: want 504, got 200</span>',
+    '',
+    '<span class="pr">~/src/registry</span> <span class="dim">main</span> $ git status -sb',
+    '## main...origin/main [ahead 2]',
+    ' <span class="er">M</span> internal/cache/store.go',
+    ' <span class="er">M</span> internal/proxy/proxy.go',
+    '<span class="ok">??</span> internal/proxy/timeout.go',
+    '',
+    '<span class="pr">~/src/registry</span> <span class="dim">main</span> $ <span class="caret"></span>',
+  ].join('\n');
+
+  // placeholder chat
+  const tags = ['tw', 'kk', 'yt'];
+  const users = ['nullptr_', 'segfaultsam', 'vimothy', 'yaml_enjoyer', 'ctrl_z', 'heapsort_h', 'ada_l', 'tabs_not_spaces'];
+  const msgs = ['why not a sync.Map here?', 'that test has been flaky since tuesday', 'LGTM', 'gg', 'which colorscheme is this',
+    'rebase or merge, choose wisely', 'the timeout is in the proxy, not the cache', 'first', 'hi from Chennai',
+    'ship it', ':q!', 'works on my machine', 'can you bump the font a bit', 'ok that sweep loop is clean', 'what keyboard is that'];
+  const log = $('log');
+  let n = 0;
+  const hex = () => Math.floor((1 + Math.random()) * 0x1000000).toString(16).slice(1, 8);
+  const push = () => {
+    const u = (n * 5 + 3) % users.length, t = tags[(n * 2 + (n % 3 === 0 ? 1 : 0)) % 3];
+    const ln = document.createElement('div');
+    ln.className = 'ln';
+    ln.innerHTML = `<span class="hash">${hex()}</span><span class="tag ${t}">${t}</span><span class="who u${u % 6}">${users[u]}</span><span class="sep"></span><span class="msg">${msgs[(n * 7 + 2) % msgs.length]}</span>`;
+    log.appendChild(ln);
+    while (log.children.length > 16) log.firstChild.remove();
+    n++;
+  };
+  for (let i = 0; i < 12; i++) push();
+  setInterval(push, 2300);
+})();
+</script>
+</body>
+</html>
