@@ -1,0 +1,5 @@
+[Context]
+filesystems=/home/bupd/.local/share/obs-ort-gpuo;
+
+[Environment]
+LD_LIBRARY_PATH=/home/bupd/.local/share/obs-ort-gpu

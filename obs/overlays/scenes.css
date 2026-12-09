@@ -1,0 +1,68 @@
+/* Shared look of the full-screen scenes, starting.html and signal.html. Loaded after overlay.css.
+   Everything is laid out on a fixed 1920x1080 stage that scenes.js scales to the viewport.
+   Only transform and opacity animate. No blur, no filters. */
+:root {
+  --bg0: #020805;
+  --ink: #010704;
+  --g: #3dff8f;
+  --g2: #2bd476;
+  --dimg: #58c98a;
+  --tx: #dcffe9;
+  --amb: #ffb53d;
+  --redc: #ff4a4a;
+}
+html, body { background: var(--bg0); }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; color: var(--tx);
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.5) 100%),
+    repeating-linear-gradient(to right, rgba(61, 255, 143, 0.05) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(to bottom, rgba(61, 255, 143, 0.05) 0 1px, transparent 1px 64px),
+    var(--bg0); }
+/* Scanlines, a static layer on top of everything. */
+#stage::after { content: ""; position: absolute; inset: 0; z-index: 50; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(0, 0, 0, 0.15) 3px 4px); }
+/* A faint band that travels down the screen, like a slow refresh. */
+.sweep { position: absolute; left: 0; top: 0; width: 100%; height: 180px; pointer-events: none; will-change: transform;
+  background: linear-gradient(to bottom, transparent, rgba(61, 255, 143, 0.04), transparent); animation: sweep 13s linear infinite; }
+@keyframes sweep { from { transform: translateY(-180px); } to { transform: translateY(1080px); } }
+@keyframes blink { 50% { opacity: 0; } }
+.paused * { animation-play-state: paused !important; }
+
+.warn { color: var(--amb); }
+.fail { color: var(--redc); }
+
+/* Status strip along the top. */
+.bar { position: absolute; left: 0; top: 0; width: 100%; height: 44px; display: flex; align-items: stretch; white-space: nowrap;
+  border-bottom: 1px solid var(--g2); background: rgba(1, 7, 4, 0.7); font-size: 20px; font-weight: 700; line-height: 43px; color: var(--dimg); }
+.bar .dev { padding: 0 18px; background: var(--g2); color: var(--ink); letter-spacing: 0.06em; }
+.bar .cell { margin-left: 30px; }
+.bar .cell b { margin-left: 0.7ch; color: #7dffb0; }
+.bar .cell b.warn { color: var(--amb); }
+.bar .cell b.fail { color: var(--redc); }
+.bar .sp { flex: 1; }
+.bar .cell:last-child { margin-right: 22px; }
+
+/* A bordered box with an inverse label in the top left corner. */
+.panel { position: absolute; border: 1px solid rgba(43, 212, 118, 0.75); background: rgba(1, 7, 4, 0.6); }
+.panel > .tab { position: absolute; left: -1px; top: -1px; z-index: 2; height: 28px; padding: 0 12px; background: var(--g2); color: var(--ink);
+  font-size: 17px; font-weight: 700; line-height: 28px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.panel > .meta { position: absolute; right: 12px; top: 0; z-index: 2; height: 28px; line-height: 28px; font-size: 17px; font-weight: 700; color: var(--dimg); white-space: nowrap; }
+
+/* Log tail. New lines are added at the bottom and old ones fall off the top. */
+.log { position: absolute; left: 14px; right: 14px; top: 38px; bottom: 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.log .ln { flex: none; height: 26px; line-height: 26px; font-size: 18px; white-space: pre; overflow: hidden; }
+.log .hash { margin-right: 1ch; color: #4fb07c; }
+.log .lvl { margin-right: 1ch; font-weight: 700; color: var(--g); }
+.log .msg { color: #c4f5d9; }
+.log .ln.info .lvl, .log .ln.run .lvl { color: var(--dimg); }
+.log .ln.warn .lvl, .log .ln.warn .msg { color: var(--amb); }
+.log .ln.fail .lvl, .log .ln.fail .msg { color: var(--redc); }
+.log .ln.go .lvl { background: var(--g); color: var(--ink); }
+.log .ln.go .msg { color: var(--g); font-weight: 700; }
+.log .ln.prompt { color: var(--g); font-weight: 700; }
+.cursor { display: inline-block; width: 0.6em; height: 1.05em; vertical-align: -0.18em; background: var(--g); animation: blink 1s steps(1) infinite; }
+
+/* A thin meter. The fill is scaled, and the gaps are a fixed layer above it. */
+.meter { position: relative; display: block; height: 14px; border: 1px solid rgba(43, 212, 118, 0.75); overflow: hidden; }
+.meter > i { position: absolute; inset: 0; background: var(--g2); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.25s linear; }
+.meter::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 8px, var(--bg0) 8px 10px); }

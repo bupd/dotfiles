@@ -64,6 +64,7 @@ hl.config({
 
     decoration = {
         rounding = 10,
+        screen_shader = os.getenv("HOME") .. "/.config/hypr/shaders/warm.frag",
 
         blur = {
             enabled = true,
@@ -169,8 +170,8 @@ for _, target in ipairs({ 1, 2, 3, 4, 10 }) do
     hl.bind(mod .. " + CTRL + " .. key, hl.dsp.exec_cmd(move_cmd .. " && hyprctl dispatch workspace " .. target))
 end
 
-hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
-hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 hl.window_rule({
     name = "ghostty-workspace",
@@ -261,3 +262,24 @@ hl.window_rule({
 
 -- HyprMod managed settings
 require("hyprland-gui")
+
+-- DP-1 runs in HDR mode, and HyprMod had SDR content pinned at 0.8 brightness
+-- against an 80-nit SDR white point. Every SDR app on that screen, Ghostty
+-- included, rendered at roughly 64 nits of white, which is what read as "dim".
+-- This sits after the HyprMod require on purpose: a regenerated
+-- hyprland-gui.lua would otherwise put the old values back without a word.
+hl.monitor({
+    output = "DP-1",
+    disabled = false,
+    mode = "1920x1080@143.98Hz",
+    position = "0x0",
+    scale = 1,
+    bitdepth = 10,
+    cm = "hdr",
+    -- SDR white lands at sdrbrightness x sdr_max_luminance nits. 1.5 x 300 was
+    -- 450, past what this panel can show, so whites clipped and looked forced.
+    -- 1.0 x 250 keeps SDR at a normal desktop level with no extra gain.
+    sdrbrightness = 1.0,
+    sdrsaturation = 1.1,
+    sdr_max_luminance = 250,
+})

@@ -1,0 +1,11 @@
+/* blueprint chat: a title block */
+.chat { border: 2px solid #eaf2ff; border-radius: 4px; background: rgba(13, 45, 107, 0.6); color: #eaf2ff; font-size: 15px; }
+.chat-bar { padding: 0 12px; height: 30px; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; border-bottom: 2px solid #eaf2ff; }
+.chat-title::after { content: " log"; }
+.chat-bar::after { content: "REV A"; margin-left: auto; padding-left: 12px; line-height: 30px; border-left: 1px solid #eaf2ff; color: #ffd84a; }
+.chat-body { padding: 8px 12px 10px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.4em); mask-image: linear-gradient(to bottom, transparent 0, #000 2.4em); }
+.ln { line-height: 1.4; padding: 3px 0; border-top: 1px dashed rgba(234, 242, 255, 0.22); }
+.tag { display: inline-block; font-size: 11px; line-height: 15px; padding: 0 4px; margin-right: 6px; border: 1px solid currentColor; text-transform: uppercase; vertical-align: 1px; color: #9fc1ff; }
+.who { color: #ffd84a; }
+.u1, .u3, .u5 { color: #9ff0ff; }
+.sep::before { content: " > "; color: rgba(234, 242, 255, 0.5); }

@@ -143,10 +143,10 @@ jj git push --remote next -b <pr-branch>   # force-push semantics are implicit
 - jj workspaces live in `ws/<name>` (e.g. `ws/next-prs2`). `jj workspace list`
   shows dozens. Each workspace has its own `@`.
 - **Workspace/worktree name prefix before the first `-` IS the push remote**:
-  `next-*` → `next` (PRIVATE, container-registry/harbor-next),
-  `8gcr-*` → `8gcr` (PRIVATE), `bupd-*` → `bupd` (fork),
+  `next-*` → `8gcr` (PUBLIC, container-registry/8gcr, formerly harbor-next; `next` remote removed, use main@8gcr),
+  `8gcr-*` → `8gcr-ee` (PRIVATE, container-registry/8gcr-ee; remote `8gcr` is now the PUBLIC repo), `bupd-*` → `bupd` (fork),
   `upstream-*` → `upstream` (PUBLIC goharbor/harbor), `glab-*` → `glab`
-  (PRIVATE). NEVER push `next`/`8gcr` content to `upstream`. Confirm
+  (PRIVATE). NEVER push 8gcr-ee content to `8gcr` or `upstream`, or public 8gcr content to `upstream`. Confirm
   remote + bookmark before any forced move; ask when unsure.
 - Remote-tracking revs: `main@next`, `main@upstream`, etc.
 - A stale workspace: `jj git fetch --remote next && jj new main@next`
@@ -160,5 +160,5 @@ jj git push --remote next -b <pr-branch>   # force-push semantics are implicit
   mistakes with `jj undo`.
 - `jj git push` only pushes bookmarks you name (`-b`) or `--change`; never
   push `--all` in the harbor repos.
-- Squash-merge-only repos (harbor-next): keep PR branches as a single
+- Squash-merge-only repos (8gcr, formerly harbor-next): keep PR branches as a single
   commit when possible (`jj squash` chains into one).

@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stream Transitions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #060b09;
+  --panel: #0b1310;
+  --line: #17261f;
+  --fg: #d5f5e1;
+  --dim: #6f9a82;
+  --green: #3dff8f;
+  --amber: #ffcf5c;
+  --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--mono); -webkit-font-smoothing: antialiased; }
+body { min-height: 100vh; overflow-x: hidden; }
+header { padding: 22px 16px 6px; max-width: 1680px; margin: 0 auto; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--green); }
+h1::before { content: "> "; color: var(--dim); }
+header p { margin: 0; font-size: 12px; color: var(--dim); }
+main { max-width: 1680px; margin: 0 auto; padding: 14px 16px 40px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-width: 0; }
+.stage { position: relative; aspect-ratio: 16 / 9; background: #000; cursor: pointer; overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.big { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; padding: 0; border: 1px solid rgba(213,245,225,.28); border-radius: 4px; background: rgba(6,11,9,.72); color: var(--fg); cursor: pointer; display: grid; place-items: center; opacity: .75; }
+.big:hover, .big:focus-visible { opacity: 1; border-color: var(--green); color: var(--green); outline: none; }
+.big svg { width: 16px; height: 16px; }
+.bar { position: relative; height: 3px; background: var(--line); }
+.bar i { position: absolute; inset: 0; background: var(--green); transform-origin: 0 50%; transform: scaleX(0); }
+.bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--amber); }
+figcaption { padding: 10px 12px 12px; display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; row-gap: 3px; align-items: baseline; }
+figcaption .n { color: var(--dim); font-size: 12px; }
+figcaption .name { font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+figcaption .m { color: var(--amber); font-size: 11px; white-space: nowrap; }
+figcaption .l { grid-column: 1 / -1; color: var(--dim); font-size: 12px; line-height: 1.4; }
+#modal { position: fixed; inset: 0; z-index: 10; background: rgba(2,5,4,.97); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+#modal.on { display: flex; }
+#modal figure { width: min(100%, calc((100vh - 120px) * 16 / 9)); }
+#close { position: absolute; top: 10px; right: 16px; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--fg); font: 700 18px var(--mono); cursor: pointer; }
+#close:hover { border-color: var(--green); color: var(--green); }
+body.shot { overflow: hidden; background: #000; }
+body.shot header, body.shot main, body.shot #modal { display: none; }
+#shot { position: fixed; inset: 0; }
+#shot canvas { position: absolute; left: 0; top: 0; width: 100vw; height: 56.25vw; }
+#verify { white-space: pre-wrap; font-size: 12px; padding: 16px; }
+#snd { margin-left: auto; align-self: center; font: 700 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--dim); cursor: pointer; }
+#snd:hover, #snd:focus-visible { border-color: var(--green); outline: none; }
+#snd[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
+.pk { margin-left: 8px; padding: 1px 5px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber); font-size: 10px; font-weight: 700; letter-spacing: .1em; vertical-align: 2px; }
+figure.snd .n::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--green); animation: sndpulse .5s ease-in-out infinite alternate; }
+@keyframes sndpulse { from { opacity: 1; } to { opacity: .3; } }
+#wav { position: fixed; inset: 0; padding: 14px 16px; overflow: auto; font-size: 12px; line-height: 1.35; }
+#wav canvas { display: block; width: 100%; border: 1px solid var(--line); background: #030605; }
+#wav .cols { display: flex; gap: 40px; margin-top: 10px; }
+#wav pre { margin: 0; font: inherit; white-space: pre; }
+</style>
+</head>
+<body>
+<header><h1>Stream Transitions</h1><p>tap to replay / corner button to enlarge / amber tick = cut point / sound: on tap, every loop when enlarged</p><button id="snd" type="button" aria-pressed="false">sound: off</button></header>
+<main id="grid"></main>
+<div id="modal"><button id="close" aria-label="close">x</button></div>
+<script>
+"use strict";
+/* ------------------------------------------------------------------
+   Stinger table. dur and cut are milliseconds on a 1920x1080, 60 fps
+   canvas. Every overlay is transparent at t=0 and t=dur and fully
+   opaque from cover[0] to cover[1], which brackets the cut point.
+   render(ctx, t) is a pure function of t.
+------------------------------------------------------------------ */
+const W = 1920, H = 1080, FPS = 60;
+const TRANSITIONS = [
+  { id: "crt",       name: "Dead Tube",  line: "CRT collapses to a line and a dot, then powers back on", dur: 2000, cut: 1000, cover: [320, 1240], pick: true },
+  { id: "panic",     name: "Panic",      line: "kernel panic flash, dead black, POST and reboot", dur: 2000, cut: 1000, cover: [160, 1500], pick: true },
+  { id: "tear",      name: "Tear",       line: "RGB-split glitch tear, datamosh blocks eat the frame", dur: 2000, cut: 1000, cover: [520, 1480], pick: true },
+  { id: "clearance", name: "Clearance",  line: "blast doors slam, four pins verify, doors part", dur: 2000, cut: 1000, cover: [380, 1480], pick: true },
+  { id: "shell",     name: "Root Shell", line: "a root shell floods the screen with logs, then clears", dur: 1400, cut: 640, cover: [300, 760] },
+  { id: "cipher",    name: "Cipher",     line: "hex scramble takes over, locks the key, resolves", dur: 1200, cut: 600, cover: [400, 690] },
+  { id: "trace",     name: "Trace",      line: "packet bursts race along circuit traces and wipe across", dur: 1200, cut: 600, cover: [540, 660] },
+  { id: "rain",      name: "Downpour",   line: "amber glyph curtain drops, then falls away", dur: 1300, cut: 630, cover: [560, 700] },
+  { id: "radar",     name: "Sweep",      line: "radar beam paints the screen in, next pass wipes it out", dur: 1400, cut: 700, cover: [560, 840] }
+];
+
+const MONO = 'ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace';
+const TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, x) => a + (b - a) * x;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eo = (x, p = 3) => 1 - Math.pow(1 - x, p);
+const ei = (x, p = 3) => Math.pow(x, p);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const smooth = x => x * x * (3 - 2 * x);
+/* seeded integer hash -> [0,1). No Math.random anywhere. */
+function hash(a, b = 0, c = 0) {
+  let n = Math.imul(a | 0, 374761393) ^ Math.imul((b | 0) + 0x9e37, 668265263) ^ Math.imul((c | 0) + 0x7f4a, 1274126177);
+  n = Math.imul(n ^ (n >>> 15), 0x85ebca6b); n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35); n ^= n >>> 16;
+  return (n >>> 0) / 4294967296;
+}
+const font = (c, px, w = 400) => { c.font = w + " " + px + "px " + MONO; };
+const hex = (v, n) => Math.floor(v * Math.pow(16, n)).toString(16).padStart(n, "0");
+const R = {};
+
+/* ---------------- 1. TEAR ---------------- */
+R.tear = (c, t) => {
+  const S = 60, NX = 32, NY = 18, D = 2000, IN = 520, OUT = 1480;
+  const f = Math.floor(t / 50);
+  const p = seg(t, 0, IN), q = seg(t, OUT, D), full = t >= IN && t <= OUT;
+  const on = (x, y) => {
+    const band = (y / 3) | 0, xr = x >> ((hash(band, 3, 10) * 3) | 0);
+    if (t < IN) return p * 1.3 > hash(xr, y, 11) * .85 + hash(band, 7, 12) * .4;
+    if (t > OUT) return q * 1.3 < hash(xr, y, 23) * .85 + hash(band, 9, 24) * .4 + .02;
+    return true;
+  };
+  const shift = y => { const band = (y / 3) | 0; return hash(band, f, 6) > .55 ? Math.round((hash(band, f, 5) - .5) * 6) * 30 : 0; };
+  if (full) { c.fillStyle = "#05070a"; c.fillRect(0, 0, W, H); }
+  const cells = [];
+  for (let y = 0; y < NY; y++) { const sx = shift(y); for (let x = 0; x < NX; x++) if (on(x, y)) cells.push(x, y, sx); }
+  if (!full) {
+    c.fillStyle = "rgba(255,40,90,.9)";
+    for (let i = 0; i < cells.length; i += 3) c.fillRect(cells[i] * S + cells[i + 2] - 14, cells[i + 1] * S, S, S);
+    c.fillStyle = "rgba(25,240,255,.9)";
+    for (let i = 0; i < cells.length; i += 3) c.fillRect(cells[i] * S + cells[i + 2] + 14, cells[i + 1] * S, S, S);
+  }
+  const DARK = ["#05070a", "#080b10", "#0b1017", "#0e141d", "#111926"];
+  const HOT = ["#ff2bd6", "#19f0ff", "#b6ff3a", "#f4f7ff", "#ff3b4e"];
+  for (let i = 0; i < cells.length; i += 3) {
+    const x = cells[i], y = cells[i + 1], px = x * S + cells[i + 2], py = y * S;
+    const k = hash(x >> 2, y, (f >> 1) + 40), k2 = hash(x, y, 41);
+    if (k < .8) {
+      c.fillStyle = DARK[(k2 * 5) | 0]; c.fillRect(px, py, S + 1, S + 1);
+      if (k2 > .7) { c.fillStyle = HOT[(hash(x, y, f) * 5) | 0]; c.globalAlpha = .5; c.fillRect(px, py + ((hash(x, y, 42) * 54) | 0), S, 3); c.globalAlpha = 1; }
+    } else {
+      c.fillStyle = HOT[((k - .8) * 25) | 0]; c.fillRect(px, py, S + 1, S + 1);
+      c.fillStyle = "rgba(0,0,0,.42)";
+      for (let j = 0; j < 4; j++) c.fillRect(px, py + ((hash(x >> 2, y, 50 + j) * 52) | 0), S + 1, 4 + j * 3);
+    }
+  }
+  /* tear bars with channel offsets */
+  const env = Math.sin(Math.PI * t / D);
+  c.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 7; i++) {
+    const y = hash(i, f, 77) * H, h = 3 + hash(i, f, 78) * 34 * env, w = W * (.25 + hash(i, f, 79) * .75), x = hash(i, f, 80) * (W - w);
+    c.globalAlpha = .85 * env;
+    c.fillStyle = "#ff0030"; c.fillRect(x - 26, y, w, h);
+    c.fillStyle = "#00ff60"; c.fillRect(x, y, w, h);
+    c.fillStyle = "#0060ff"; c.fillRect(x + 26, y, w, h);
+  }
+  c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+  if (t > 400 && t < 1600) {
+    const jx = Math.round((hash(f, 1, 90) - .5) * 40), split = 6 + hash(f, 2, 91) * 16;
+    const hot = t >= 1000 && t < 1070; /* the card inverts for four frames on the cut */
+    c.fillStyle = hot ? "#f4f7ff" : "#05070a"; c.fillRect(380 + jx, 440, 1160, 200);
+    font(c, 132, 700); c.textAlign = "center"; c.textBaseline = "middle";
+    if (hot) { c.fillStyle = "#05070a"; c.fillText("SIGNAL//CUT", W / 2 + jx, 546); }
+    else {
+      c.globalCompositeOperation = "lighter";
+      c.fillStyle = "#ff0040"; c.fillText("SIGNAL//CUT", W / 2 + jx - split, 546);
+      c.fillStyle = "#00ff70"; c.fillText("SIGNAL//CUT", W / 2 + jx, 546);
+      c.fillStyle = "#0070ff"; c.fillText("SIGNAL//CUT", W / 2 + jx + split, 546);
+      c.globalCompositeOperation = "source-over";
+    }
+    c.fillStyle = "#05070a";
+    for (let j = 0; j < 3; j++) c.fillRect(380 + jx, 460 + hash(f, j, 92) * 160, 1160, 5 + hash(f, j, 93) * 9);
+  }
+};
+
+/* ---------------- 2. ROOT SHELL ---------------- */
+const SHELL_G = "#3dff8f", SHELL_D = "#5f8f76", SHELL_A = "#ffcf5c", SHELL_R = "#ff5c6c", SHELL_W = "#e9fff2";
+function shellLine(i) {
+  const r = k => hash(i, k, 301);
+  const ts = "[" + (4127.6 + i * .0131 + r(1) * .004).toFixed(6) + "] ";
+  switch ((r(0) * 10) | 0) {
+    case 0: return [[ts, SHELL_D], ["pid " + (3000 + ((r(2) * 4000) | 0)) + " attach /dev/pts/" + ((r(3) * 9) | 0) + "  uid=0(root) gid=0(root)", SHELL_G]];
+    case 1: return [["0x" + hex(r(2), 8) + ":  ", SHELL_D], [Array.from({ length: 16 }, (_, k) => hex(r(10 + k), 2)).join(" ") + "  |" + Array.from({ length: 16 }, (_, k) => ".:#x/$%@"[(r(30 + k) * 8) | 0]).join("") + "|", SHELL_G]];
+    case 2: return [["[  OK  ] ", SHELL_W], ["mounted scene." + hex(r(2), 4) + " on /live/next type overlay (rw,nosuid,relatime)", SHELL_G]];
+    case 3: return [[ts, SHELL_D], ["recv " + ((r(2) * 1448) | 0) + " bytes 10.0." + ((r(3) * 255) | 0) + "." + ((r(4) * 255) | 0) + ":" + (1024 + ((r(5) * 60000) | 0)) + " seq=" + hex(r(6), 8) + " ack=" + hex(r(7), 8) + " win=65535", SHELL_G]];
+    case 4: return [["[ WARN ] ", SHELL_A], ["encoder queue " + ((r(2) * 99) | 0) + "% -- flushing " + ((r(3) * 900) | 0) + " frames before handoff", SHELL_A]];
+    case 5: return [["root@live:/# ", SHELL_W], [["chmod +x ./cut && ./cut --hard", "kill -USR1 $(pidof director)", "ip route flush cache", "sync; echo 3 > /proc/sys/vm/drop_caches", "dd if=/dev/scene0 of=/dev/fb0 bs=4M"][(r(2) * 5) | 0], SHELL_G]];
+    case 6: return [[ts, SHELL_D], ["sha256 " + hex(r(2), 8) + hex(r(3), 8) + hex(r(4), 8) + hex(r(5), 8) + hex(r(6), 8) + "  scene.bin  verified", SHELL_G]];
+    case 7: return r(9) < .3 ? [["[ FAIL ] ", SHELL_R], ["watchdog: scene A held past deadline, forcing release", SHELL_R]]
+      : [[ts, SHELL_D], ["ptrace(PTRACE_SEIZE, " + (3000 + ((r(2) * 4000) | 0)) + ") = 0   rip=0x7f" + hex(r(3), 8) + "  rsp=0x7ffc" + hex(r(4), 8), SHELL_G]];
+    case 8: return [[ts, SHELL_D], ["thread " + hex(r(2), 4) + " -> futex_wake(0x" + hex(r(3), 8) + ", " + ((r(4) * 64) | 0) + ") = " + ((r(5) * 8) | 0), SHELL_G]];
+    default: return [[ts, SHELL_D], ["alloc " + ((r(2) * 4096) | 0) + "K  free " + ((r(3) * 65536) | 0) + "K  swap 0K  load " + (r(4) * 9).toFixed(2), SHELL_G]];
+  }
+}
+const SHELL_LOG = Array.from({ length: 90 }, (_, i) => shellLine(i));
+R.shell = (c, t) => {
+  const LH = 40, ROWS = 27;
+  const n = Math.floor(1 + 75 * Math.pow(seg(t, 0, 600), 1.5));
+  const top = Math.max(0, n - ROWS), rows = Math.min(n, ROWS);
+  const out = t > 760;
+  font(c, 25, 700); c.textAlign = "left"; c.textBaseline = "middle";
+  const cw = c.measureText("0").width;
+  if (!out && rows >= ROWS) { c.fillStyle = "#020503"; c.fillRect(0, 0, W, H); }
+  for (let i = 0; i < rows; i++) {
+    let w = W;
+    if (out) { const q = seg(t, 760 + i * 14, 1020 + i * 14); w = W * (1 - eio(q)); if (w <= 0) continue; }
+    const y = i * LH;
+    c.save(); c.beginPath(); c.rect(0, y, w, LH + 1); c.clip();
+    c.fillStyle = (i & 1) ? "#020503" : "#030805"; c.fillRect(0, y, W, LH + 1);
+    c.fillStyle = "rgba(61,255,143,.5)"; c.fillRect(0, y, 4, LH + 1);
+    let x = 22;
+    const ln = SHELL_LOG[(top + i) % SHELL_LOG.length];
+    for (const [s, col] of ln) { c.fillStyle = col; c.fillText(s, x, y + LH / 2 + 1); x += s.length * cw; }
+    if (!out && i === rows - 1) { c.fillStyle = SHELL_G; c.fillRect(x + 6, y + 6, 15, LH - 12); }
+    c.restore();
+    if (out && w < W) { c.fillStyle = SHELL_W; c.fillRect(w - 18, y + 4, 18, LH - 8); c.fillStyle = "rgba(61,255,143,.35)"; c.fillRect(w, y + 4, 50, LH - 8); }
+  }
+  if (t >= 400 && t <= 760) {
+    const bw = 1240, bh = 250, bx = (W - bw) / 2, by = (H - bh) / 2, a = eo(seg(t, 400, 470), 3);
+    const hh = bh * a;
+    c.fillStyle = "#010302"; c.fillRect(bx, H / 2 - hh / 2, bw, hh);
+    c.strokeStyle = SHELL_G; c.lineWidth = 4; c.strokeRect(bx, H / 2 - hh / 2, bw, hh);
+    if (a > .95) {
+      c.fillStyle = SHELL_G; c.fillRect(bx, by, bw, 44);
+      font(c, 24, 700); c.fillStyle = "#010302"; c.fillText("tty0 // uid=0(root) // handoff", bx + 20, by + 23);
+      font(c, 50, 700);
+      const cmd = "# ./cut --scene next", k = Math.min(cmd.length, Math.floor((t - 460) / 7));
+      c.fillStyle = SHELL_W; c.fillText(cmd.slice(0, k), bx + 44, by + 112);
+      const cx = bx + 44 + c.measureText(cmd.slice(0, k)).width + 8;
+      if (Math.floor(t / 90) % 2 === 0 || k < cmd.length) { c.fillStyle = SHELL_G; c.fillRect(cx, by + 86, 28, 54); }
+      if (t > 620) { font(c, 34, 700); c.fillStyle = SHELL_G; c.fillText("[  OK  ] scene handed off in 0.004s", bx + 44, by + 192); }
+    }
+  }
+};
+
+/* ---------------- 3. CIPHER ---------------- */
+const CIPHER_G = "0123456789ABCDEF0123456789ABCDEF<>/\\[]{}#$%&*+=?";
+R.cipher = (c, t) => {
+  const S = 40, NX = 48, NY = 27, f = Math.floor(t / 45);
+  const full = t >= 400 && t <= 690;
+  if (full) { c.fillStyle = "#06102a"; c.fillRect(0, 0, W, H); }
+  font(c, 28, 700); c.textAlign = "center"; c.textBaseline = "middle";
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+    const ta = (x / NX * .55 + (1 - y / NY) * .15 + hash(x, y, 5) * .3) * 398;
+    const dx = (x + .5 - NX / 2) / (NX / 2), dy = (y + .5 - NY / 2) / (NY / 2);
+    const tl = 692 + (Math.min(1, Math.hypot(dx, dy) / 1.42) * .7 + hash(x, y, 9) * .3) * 330;
+    if (t < ta || t >= tl + 160) continue;
+    const px = x * S, py = y * S, age = t - ta;
+    let s = 1, bg, fg, ch;
+    if (t >= tl) {
+      const la = t - tl;
+      bg = la < 45 ? "#e8f1ff" : "#0d2466"; fg = la < 45 ? "#06102a" : "#ffcf5c";
+      ch = CIPHER_G[(hash(x, y, 77) * 16) | 0];
+      if (la > 90) s = 1 - (la - 90) / 70;
+    } else {
+      bg = age < 60 ? "#bcd8ff" : ((x + y) & 1 ? "#06102a" : "#071536");
+      const k = hash(x, y, f + x * 7);
+      fg = age < 60 ? "#06102a" : k > .9 ? "#f0f6ff" : k > .55 ? "#5c95ff" : "#2c55b0";
+      ch = CIPHER_G[(hash(x, y, f * 3 + y) * CIPHER_G.length) | 0];
+    }
+    const o = (1 - s) * S / 2;
+    c.fillStyle = bg; c.fillRect(px + o, py + o, (S + .6) * s, (S + .6) * s);
+    if (s > .5) { c.fillStyle = fg; c.fillText(ch, px + S / 2, py + S / 2 + 2); }
+  }
+  if (t >= 420 && t <= 690) {
+    const MSG = "KEY ACCEPTED", CS = 88, x0 = (W - MSG.length * CS) / 2, y0 = H / 2 - 70;
+    c.fillStyle = "#030816"; c.fillRect(x0 - 44, y0 - 26, MSG.length * CS + 88, 192);
+    c.strokeStyle = "#5c95ff"; c.lineWidth = 3; c.strokeRect(x0 - 44, y0 - 26, MSG.length * CS + 88, 192);
+    c.fillStyle = "#5c95ff"; c.fillRect(x0 - 44, y0 - 26, 14, 192); c.fillRect(x0 + MSG.length * CS + 30, y0 - 26, 14, 192);
+    const locked = Math.floor((t - 440) / 13);
+    for (let i = 0; i < MSG.length; i++) {
+      const ok = i < locked;
+      font(c, 92, 700);
+      c.fillStyle = ok ? "#f0f6ff" : "#3a6fdd";
+      const ch = ok ? MSG[i] : CIPHER_G[(hash(i, f * 2, 55) * CIPHER_G.length) | 0];
+      if (ch !== " ") c.fillText(ch, x0 + i * CS + CS / 2, y0 + 52);
+      if (ok) { c.fillStyle = "#ffcf5c"; c.fillRect(x0 + i * CS + 12, y0 + 112, CS - 24, 6); }
+    }
+    font(c, 22, 700); c.fillStyle = "#5c95ff"; c.textAlign = "left";
+    c.fillText("AES-256 // " + hex(hash(f, 3, 56), 8).toUpperCase() + " " + hex(hash(f, 4, 56), 8).toUpperCase(), x0, y0 + 144);
+  }
+};
+
+/* ---------------- 4. DEAD TUBE (CRT) ---------------- */
+R.crt = (c, t) => {
+  const cy = H / 2, cx = W / 2, PH = "234,255,244";
+  let hh = 0, ww = W / 2, wash = 1, glow = 1, dot = 0;
+  if (t < 320) { const a = ei(seg(t, 0, 320), 2.4); hh = lerp(H / 2, 4, a); wash = Math.min(1, Math.pow(seg(t, 0, 310), 1.3) * 1.02); glow = a; if (t >= 310) wash = 1; }
+  else if (t < 640) { hh = 4; ww = W / 2 * (1 - ei(seg(t, 320, 640), 2)); }
+  else if (t < 1000) { ww = 0; dot = 1 - seg(t, 640, 900); }
+  else if (t < 1240) { hh = 4; ww = W / 2 * eo(seg(t, 1000, 1240), 3); }
+  else { const a = eo(seg(t, 1240, 1880), 3); hh = lerp(4, H / 2, a); wash = Math.pow(1 - seg(t, 1240, 1960), 1.7); glow = 1 - seg(t, 1240, 1560); }
+  const open = t < 320 || t >= 1240;
+  c.fillStyle = "#000";
+  if (open) { c.fillRect(0, 0, W, cy - hh); c.fillRect(0, cy + hh, W, H / 2 - hh); }
+  else c.fillRect(0, 0, W, H);
+  if (open) {
+    c.fillStyle = "rgba(" + PH + "," + wash + ")"; c.fillRect(0, cy - hh, W, hh * 2);
+    if (wash > 0 && wash < 1) {
+      c.fillStyle = "rgba(0,0,0," + (.16 * wash) + ")";
+      for (let y = cy - hh + ((t / 4) % 12); y < cy + hh; y += 12) c.fillRect(0, y, W, 4);
+      c.fillStyle = "rgba(255,255,255," + (.5 * wash) + ")"; c.fillRect(0, cy - hh + ((t - 1240) / 720) * hh * 2, W, 26);
+    }
+    if (hh < H / 2 - 1) {
+      c.fillStyle = "rgba(255,60,200," + .8 * glow + ")"; c.fillRect(0, cy - hh - 5, W, 5);
+      c.fillStyle = "rgba(40,240,255," + .8 * glow + ")"; c.fillRect(0, cy + hh, W, 5);
+    }
+  } else if (ww > 0) {
+    c.fillStyle = "rgb(" + PH + ")"; c.fillRect(cx - ww, cy - 4, ww * 2, 8);
+    c.fillStyle = "#ff3cc8"; c.fillRect(cx - ww - 22, cy - 4, 22, 8);
+    c.fillStyle = "#28f0ff"; c.fillRect(cx + ww, cy - 4, 22, 8);
+  }
+  /* bloom over the black mattes: stays opaque because the mattes are */
+  if (open && glow > 0 && hh < H / 2 - 2) {
+    const gh = 60 + 260 * glow;
+    let g = c.createLinearGradient(0, cy - hh - gh, 0, cy - hh);
+    g.addColorStop(0, "rgba(120,255,190,0)"); g.addColorStop(1, "rgba(170,255,215," + .55 * glow + ")");
+    c.fillStyle = g; c.fillRect(0, Math.max(0, cy - hh - gh), W, Math.min(gh, cy - hh));
+    g = c.createLinearGradient(0, cy + hh, 0, cy + hh + gh);
+    g.addColorStop(0, "rgba(170,255,215," + .55 * glow + ")"); g.addColorStop(1, "rgba(120,255,190,0)");
+    c.fillStyle = g; c.fillRect(0, cy + hh, W, Math.min(gh, H / 2 - hh));
+  } else if (!open && ww > 0) {
+    c.save(); c.translate(cx, cy); c.scale(ww + 220, 190);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, "rgba(190,255,225,.75)"); g.addColorStop(.35, "rgba(120,255,190,.28)"); g.addColorStop(1, "rgba(120,255,190,0)");
+    c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+    c.fillStyle = "rgb(" + PH + ")"; c.fillRect(cx - ww, cy - 4, ww * 2, 8);
+  }
+  if (dot > 0) {
+    const r = 10 + 260 * dot, g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, "rgba(255,255,255," + dot + ")"); g.addColorStop(.12, "rgba(190,255,225," + .8 * dot + ")"); g.addColorStop(1, "rgba(60,255,150,0)");
+    c.fillStyle = g; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+};
+
+/* ---------------- 5. CLEARANCE ---------------- */
+function doorPath(c, side, gap) {
+  const A = 70, P = 108;
+  c.beginPath();
+  const ox = side < 0 ? -20 : W + 20;
+  c.moveTo(ox, -10);
+  for (let i = 0; i < 10; i++) { const x = W / 2 + side * gap / 2 + ((i & 1) ? A : -A); c.lineTo(x, i === 0 ? -10 : i * P); c.lineTo(x, i === 9 ? H + 10 : (i + 1) * P); }
+  c.lineTo(ox, H + 10); c.closePath();
+}
+R.clearance = (c, t) => {
+  const G0 = W + 180, RED = "#ff4d5e", GRN = "#3dff8f", AMB = "#ffcf5c";
+  let gap = 0;
+  if (t < 380) gap = G0 * (1 - ei(seg(t, 0, 380), 2.6));
+  else if (t > 1480) gap = G0 * eio(seg(t, 1480, 2000));
+  const closed = t >= 380 && t <= 1480, granted = t >= 1000;
+  const pins = clamp(Math.floor((t - 500) / 125) + 1, 0, 4), col = granted ? GRN : RED;
+  if (closed) { c.fillStyle = "#0b0e13"; c.fillRect(0, 0, W, H); }
+  const rot = pins * Math.PI / 4 + (granted ? eo(seg(t, 1000, 1160), 3) * Math.PI / 2 : 0);
+  for (const side of [-1, 1]) {
+    c.save();
+    doorPath(c, side, gap); c.clip();
+    c.translate(side * gap / 2, 0);
+    const g = c.createLinearGradient(side < 0 ? W / 2 - 1100 : W / 2 + 1100, 0, W / 2, 0);
+    g.addColorStop(0, "#090c11"); g.addColorStop(.75, "#141a23"); g.addColorStop(1, "#1b232e");
+    c.fillStyle = g; c.fillRect(side < 0 ? -G0 : W / 2 - 90, -10, W / 2 + 90 + G0, H + 20);
+    /* panels */
+    for (let i = 0; i < 5; i++) {
+      const y = i * 216;
+      c.fillStyle = "rgba(0,0,0,.45)"; c.fillRect(side < 0 ? -G0 : W / 2, y - 3, G0 + W / 2, 6);
+      c.fillStyle = "rgba(255,255,255,.07)"; c.fillRect(side < 0 ? -G0 : W / 2, y + 3, G0 + W / 2, 2);
+      for (let j = 0; j < 4; j++) {
+        const x = W / 2 + side * (300 + j * 220);
+        c.fillStyle = "#06080b"; c.beginPath(); c.arc(x, y + 34, 9, 0, TAU); c.fill();
+        c.fillStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.arc(x - 2, y + 32, 4, 0, TAU); c.fill();
+      }
+    }
+    /* hazard strip */
+    const hx = side < 0 ? W / 2 - 250 : W / 2 + 180;
+    c.save(); c.beginPath(); c.rect(hx, -10, 70, H + 20); c.clip();
+    c.fillStyle = "#0a0a0a"; c.fillRect(hx, -10, 70, H + 20);
+    c.fillStyle = AMB;
+    for (let y = -120; y < H + 120; y += 90) { c.beginPath(); c.moveTo(hx, y + 70 * side); c.lineTo(hx + 70, y); c.lineTo(hx + 70, y + 45); c.lineTo(hx, y + 45 + 70 * side); c.closePath(); c.fill(); }
+    c.restore();
+    c.fillStyle = "rgba(0,0,0,.5)"; c.fillRect(hx - 6, -10, 6, H + 20); c.fillRect(hx + 70, -10, 6, H + 20);
+    /* labels */
+    font(c, 54, 700); c.textBaseline = "middle"; c.textAlign = side < 0 ? "left" : "right";
+    c.fillStyle = "rgba(213,245,225,.42)"; c.fillText(side < 0 ? "SEC-07" : "LIVE BUS", W / 2 + side * 860, 120);
+    font(c, 22, 700); c.fillStyle = "rgba(213,245,225,.3)";
+    c.fillText(side < 0 ? "INTERLOCK A // 4-PIN" : "DO NOT HOLD OPEN", W / 2 + side * 860, 170);
+    c.fillStyle = col; c.globalAlpha = .9; c.fillRect(W / 2 + side * 860 - (side < 0 ? 0 : 150), 960, 150, 14); c.globalAlpha = 1;
+    /* lock, split by the seam and carried by each door */
+    const lx = W / 2, ly = H / 2;
+    c.fillStyle = "#07090d"; c.beginPath(); c.arc(lx, ly, 230, 0, TAU); c.fill();
+    c.strokeStyle = "#2b3644"; c.lineWidth = 8; c.beginPath(); c.arc(lx, ly, 226, 0, TAU); c.stroke();
+    c.lineWidth = 30; c.lineCap = "butt";
+    for (let k = 0; k < 4; k++) {
+      const a0 = -Math.PI / 2 + k * Math.PI / 2 + .12;
+      c.strokeStyle = k < pins ? (granted ? GRN : AMB) : "#3a141a";
+      c.beginPath(); c.arc(lx, ly, 185, a0, a0 + Math.PI / 2 - .24); c.stroke();
+    }
+    c.save(); c.translate(lx, ly); c.rotate(rot);
+    c.strokeStyle = col; c.lineWidth = 6; c.setLineDash([34, 20]); c.beginPath(); c.arc(0, 0, 140, 0, TAU); c.stroke(); c.setLineDash([]);
+    for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillStyle = col; c.fillRect(112, -9, 44, 18); }
+    c.restore();
+    font(c, 104, 700); c.textAlign = "center"; c.fillStyle = col;
+    c.fillText(granted ? "OK" : pins + "/4", lx, ly + 6);
+    /* status plate */
+    c.fillStyle = "#07090d"; c.fillRect(lx - 400, ly + 290, 800, 96);
+    c.strokeStyle = col; c.lineWidth = 4; c.strokeRect(lx - 400, ly + 290, 800, 96);
+    font(c, 44, 700); c.fillStyle = col;
+    c.fillText(granted ? "CLEARANCE VERIFIED" : "VERIFYING KEY " + "#".repeat(pins) + "-".repeat(4 - pins), lx, ly + 340);
+    c.restore();
+    /* seam edge light */
+    c.save();
+    doorPath(c, side, gap);
+    const hit = 1 - seg(t, 380, 520), spill = t > 1480 ? 1 - seg(t, 1480, 2000) * .4 : 0;
+    c.lineWidth = 5; c.strokeStyle = "rgba(255,255,255,.2)"; c.stroke();
+    if (t >= 380 && hit > 0) { c.shadowColor = "#fff"; c.shadowBlur = 50; c.lineWidth = 8; c.strokeStyle = "rgba(255,255,255," + hit + ")"; c.stroke(); }
+    if (spill > 0) { c.shadowColor = GRN; c.shadowBlur = 70; c.lineWidth = 9; c.strokeStyle = "rgba(61,255,143," + spill + ")"; c.stroke(); c.stroke(); }
+    c.restore();
+  }
+  if (granted && t < 1240) {
+    const a = seg(t, 1000, 1240);
+    c.strokeStyle = "rgba(61,255,143," + (1 - a) + ")"; c.lineWidth = 14 * (1 - a) + 2;
+    c.beginPath(); c.arc(W / 2, H / 2, 230 + eo(a, 3) * 900, 0, TAU); c.stroke();
+  }
+};
+
+/* ---------------- 6. TRACE ---------------- */
+const TRACE_PAL = ["#ff6a3d", "#3dff8f", "#29b6f6", "#ffcf5c", "#c678dd", "#29f0ff"];
+let traceBoard = null;
+function buildTraceBoard() {
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#040b0a"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "rgba(140,255,210,.09)";
+  for (let y = 15; y < H; y += 30) for (let x = 15; x < W; x += 30) g.fillRect(x - 1.5, y - 1.5, 3, 3);
+  /* chips */
+  for (let k = 0; k < 7; k++) {
+    const x = 120 + hash(k, 1, 600) * 1500, y = 60 + hash(k, 2, 600) * 860, w = 150 + hash(k, 3, 600) * 160, h = 90 + ((hash(k, 4, 600) * 2) | 0) * 90;
+    g.fillStyle = "#0a1513"; g.fillRect(x, y, w, h);
+    g.strokeStyle = "rgba(140,255,210,.28)"; g.lineWidth = 2; g.strokeRect(x, y, w, h);
+    g.fillStyle = "rgba(140,255,210,.35)";
+    for (let px = x + 10; px < x + w - 8; px += 18) { g.fillRect(px, y - 10, 8, 10); g.fillRect(px, y + h, 8, 10); }
+    g.font = "700 22px " + MONO; g.textBaseline = "top"; g.fillText("U" + (k + 3) + " 0x" + hex(hash(k, 5, 600), 4).toUpperCase(), x + 12, y + 12);
+  }
+  g.lineJoin = "round"; g.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const col = TRACE_PAL[i % TRACE_PAL.length];
+    for (let k = 0; k < 2; k++) {
+      let x = -20, y = i * 90 + 26 + k * 38, up = false;
+      const vias = [];
+      g.beginPath(); g.moveTo(x, y);
+      let s = 0;
+      while (x < W + 40) {
+        x += 140 + hash(i * 2 + k, s, 610) * 330; g.lineTo(x, y); vias.push([x, y]);
+        const d = up ? -18 : 18; x += 18; y += d; up = !up; g.lineTo(x, y); s++;
+      }
+      g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 12; g.stroke();
+      g.strokeStyle = col; g.globalAlpha = k ? .55 : 1; g.lineWidth = 5; g.stroke(); g.globalAlpha = 1;
+      for (const [vx, vy] of vias) {
+        g.fillStyle = "#040b0a"; g.beginPath(); g.arc(vx, vy, 11, 0, TAU); g.fill();
+        g.strokeStyle = col; g.lineWidth = 4; g.stroke();
+      }
+    }
+    /* branch hops to the next lane */
+    for (let k = 0; k < 2; k++) {
+      if (i === 11) break;
+      const x = 200 + hash(i, k, 620) * 1500, y = i * 90 + 26;
+      g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 90, y + 90); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.fill();
+      g.fillStyle = "#040b0a"; g.beginPath(); g.arc(x, y, 6, 0, TAU); g.fill();
+    }
+  }
+  return cv;
+}
+R.trace = (c, t) => {
+  if (!traceBoard) traceBoard = buildTraceBoard();
+  const LN = 12, LH = 90, TIP = 45, RUN = W + 160;
+  const full = t >= 540 && t <= 660, inn = t < 540;
+  const pos = [];
+  for (let i = 0; i < LN; i++) pos.push(inn ? RUN * eo(seg(t, hash(i, 1, 50) * 138, hash(i, 1, 50) * 138 + 400), 2.2) : RUN * ei(seg(t, 662 + hash(i, 2, 51) * 136, 1062 + hash(i, 2, 51) * 136), 2.2));
+  c.save();
+  if (!full) {
+    c.beginPath();
+    for (let i = 0; i < LN; i++) {
+      const y = i * LH, x = pos[i];
+      if (inn) { if (x <= 0) continue; c.moveTo(-2, y); c.lineTo(x - TIP, y); c.lineTo(x, y + TIP); c.lineTo(x - TIP, y + LH); c.lineTo(-2, y + LH); c.closePath(); }
+      else { if (x - TIP >= W) continue; c.moveTo(x - TIP, y); c.lineTo(W + 2, y); c.lineTo(W + 2, y + LH); c.lineTo(x - TIP, y + LH); c.lineTo(x, y + TIP); c.closePath(); }
+    }
+    c.clip();
+  }
+  c.drawImage(traceBoard, 0, 0, W, H);
+  /* packets riding the lanes */
+  c.globalCompositeOperation = "lighter";
+  for (let i = 0; i < LN; i++) for (let k = 0; k < 3; k++) {
+    const x = ((t * (1.9 + hash(i, k, 52) * 1.6) + hash(i, k, 53) * 2400) % 2400) - 240, y = i * LH + 26 + (k % 2) * 38;
+    const g = c.createLinearGradient(x - 200, 0, x, 0);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, TRACE_PAL[i % TRACE_PAL.length]);
+    c.fillStyle = g; c.fillRect(x - 200, y - 4, 200, 8);
+    c.fillStyle = "#fff"; c.fillRect(x - 14, y - 6, 22, 12);
+  }
+  c.globalCompositeOperation = "source-over";
+  c.restore();
+  if (!full) for (let i = 0; i < LN; i++) {
+    const y = i * LH, x = pos[i], col = TRACE_PAL[i % TRACE_PAL.length];
+    if (x <= 0 || x - TIP >= W + 60) continue;
+    c.strokeStyle = col; c.lineWidth = 7; c.lineJoin = "miter";
+    c.beginPath(); c.moveTo(x - TIP, y + 2); c.lineTo(x - 2, y + TIP); c.lineTo(x - TIP, y + LH - 2); c.stroke();
+    if (inn) {
+      const g = c.createLinearGradient(x - 420, 0, x, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,.95)");
+      c.fillStyle = g; c.fillRect(x - 420, y + TIP - 7, 420, 14);
+      c.fillStyle = "#fff"; c.fillRect(x - 26, y + TIP - 13, 56, 26);
+      c.fillStyle = col; c.fillRect(x + 36, y + TIP - 5, 26, 10); c.fillRect(x + 70, y + TIP - 5, 12, 10);
+    } else {
+      c.fillStyle = col; c.globalAlpha = .8; c.fillRect(x + 14, y + TIP - 4, 40, 8); c.fillRect(x + 62, y + TIP - 4, 14, 8); c.globalAlpha = 1;
+    }
+  }
+};
+
+/* ---------------- 7. DOWNPOUR ---------------- */
+const RAIN_G = "01<>[]{}/\\|=+-*#%$&@?!:;^~0101";
+R.rain = (c, t) => {
+  const S = 40, NX = 48, NY = 27, FALL = H + 220;
+  const full = t >= 560 && t <= 700, out = t > 700;
+  if (full) { c.fillStyle = "#070503"; c.fillRect(0, 0, W, H); }
+  font(c, 30, 700); c.textAlign = "center"; c.textBaseline = "middle";
+  for (let x = 0; x < NX; x++) {
+    const d1 = hash(x, 3, 70) * 196, d2 = hash(x, 4, 70) * 196;
+    const yh = out ? FALL : FALL * ei(seg(t, d1, d1 + 360), 1.7);
+    const yt = out ? FALL * ei(seg(t, 702 + d2, 1082 + d2), 1.7) : 0;
+    const y0 = yt, y1 = Math.min(H, yh);
+    if (y1 <= y0) continue;
+    const px = x * S, solid = hash(x, 8, 71) > .86;
+    c.fillStyle = (x & 1) ? "#070503" : "#0a0704"; c.fillRect(px, y0, S + .6, y1 - y0);
+    const r0 = Math.max(0, Math.floor(y0 / S)), r1 = Math.min(NY - 1, Math.floor((y1 - 1) / S));
+    c.save(); c.beginPath(); c.rect(px, y0, S + .6, y1 - y0); c.clip();
+    for (let y = r0; y <= r1; y++) {
+      const cyy = y * S + S / 2, dh = (yh - cyy) / S, dt = (cyy - yt) / S;
+      const fl = Math.floor(t / 80 + hash(x, y, 72) * 7);
+      let col = dh < 1.2 ? "#fff8e6" : dh < 4 ? "#ffd66b" : dh < 9 ? "#e09a22" : "#8a5c12";
+      if (hash(x, y, fl + 9) > .95) col = "#fff8e6";
+      const wave = Math.abs(((t * 2.4 - cyy - x * 22) % 900 + 900) % 900 - 450);
+      if (!out && wave < 50) col = "#ffe9a8";
+      if (out && dt < 3.5) col = dt < 1.2 ? "#fff8e6" : "#ff7a3d";
+      c.fillStyle = col;
+      if (solid) { c.globalAlpha = .28 + hash(x, y, fl) * .6; c.fillRect(px + 6, y * S + 6, S - 12, S - 12); c.globalAlpha = 1; }
+      else c.fillText(RAIN_G[(hash(x, y, fl) * RAIN_G.length) | 0], px + S / 2, cyy + 2);
+    }
+    c.restore();
+    if (yh < H + 30 && !out) {
+      const g = c.createLinearGradient(0, yh - 150, 0, yh);
+      g.addColorStop(0, "rgba(255,207,92,0)"); g.addColorStop(1, "rgba(255,225,150,.6)");
+      c.fillStyle = g; c.fillRect(px, Math.max(0, yh - 150), S, Math.min(150, yh));
+      c.fillStyle = "#fffdf5"; c.fillRect(px + 2, yh - 8, S - 4, 10);
+      c.fillStyle = "rgba(255,207,92,.5)"; c.fillRect(px + 14, yh + 2, S - 28, 46);
+    }
+    if (out && yt > 0 && yt < H) {
+      c.fillStyle = "#ff7a3d"; c.fillRect(px + 2, yt - 2, S - 4, 6);
+      c.fillStyle = "rgba(255,122,61,.4)"; c.fillRect(px + 16, yt - 60, S - 32, 58);
+    }
+  }
+};
+
+/* ---------------- 8. PANIC ---------------- */
+const PANIC_TXT = [
+  "[ 4127.668102] Kernel panic - not syncing: scene fault in live_switch+0x4c/0x90",
+  "[ 4127.668140] CPU: 3 PID: 4127 Comm: director Tainted: G        W",
+  "[ 4127.668171] Call Trace:",
+  "[ 4127.668190]  <TASK>",
+  "[ 4127.668203]  dump_stack+0x5c/0x80",
+  "[ 4127.668221]  panic+0x118/0x2f0",
+  "[ 4127.668240]  cut_to_next+0x1f/0x90",
+  "[ 4127.668262]  stinger_fire+0xa3/0x140",
+  "[ 4127.668283]  do_transition+0x66/0xb0",
+  "[ 4127.668301]  </TASK>",
+  "[ 4127.668330] RIP: 0033:0x7f3ac1e0b2d7",
+  "[ 4127.668352] RSP: 002b:00007ffc3a10e4f8 EFLAGS: 00000246",
+  "[ 4127.668377] ---[ end Kernel panic - not syncing: scene fault ]---",
+  "[ 4127.668401] Rebooting in 0 seconds.."
+];
+const POST_TXT = ["LIVEBOOT 2.6  cold start", "cpu0..cpu7 online", "memory 65536K OK", "probing scene bus ... 2 found", "mount /scenes/next ro", "handoff ->"];
+R.panic = (c, t) => {
+  const RH = 54, NR = 20, f = Math.floor(t / 34);
+  if (t < 160) {
+    if (t < 45) { c.fillStyle = "rgba(255,255,255,.92)"; c.fillRect(0, 0, W, H); }
+    else { c.fillStyle = "rgba(255,20,40," + (.55 + .3 * seg(t, 45, 160)) + ")"; c.fillRect(0, 0, W, H); }
+    const p = seg(t, 20, 158);
+    for (let i = 0; i < NR; i++) if (hash(i, 1, 80) < p * 1.05) { c.fillStyle = hash(i, f, 81) > .7 ? "#ff1a2e" : "#0a0000"; c.fillRect(0, i * RH, W, RH + 1); }
+    return;
+  }
+  if (t < 900) {
+    c.fillStyle = "#0b0001"; c.fillRect(0, 0, W, H);
+    const jx = hash(f, 1, 82) > .7 ? Math.round((hash(f, 2, 82) - .5) * 50) : 0;
+    const fl = t < 240 ? 1 - seg(t, 160, 240) : 0;
+    c.fillStyle = "#ff1a2e"; c.fillRect(60 + jx, 54, 1010, 150);
+    font(c, 118, 700); c.textAlign = "left"; c.textBaseline = "middle";
+    c.fillStyle = "#0b0001"; c.fillText("KERNEL PANIC", 88 + jx, 134);
+    c.fillStyle = "#ff1a2e"; font(c, 30, 700); c.textAlign = "right";
+    c.fillText("ERR 0x" + hex(hash(f, 3, 83), 8).toUpperCase(), W - 70, 100);
+    c.fillText("not syncing", W - 70, 150);
+    c.textAlign = "left"; font(c, 30, 700);
+    const n = Math.min(PANIC_TXT.length, Math.floor((t - 180) / 30));
+    for (let i = 0; i < n; i++) {
+      const hot = i === 0 || i >= 12;
+      c.fillStyle = hot ? "#ffffff" : "#ff9aa2";
+      if (i === 13 && Math.floor(t / 70) % 2) continue;
+      c.fillText(PANIC_TXT[i], 70 + (hash(i, f, 84) > .9 ? jx : 0), 276 + i * 52);
+    }
+    c.fillStyle = "rgba(255,26,46,.3)"; c.fillRect(0, ((t * 1.9) % (H + 200)) - 100, W, 90);
+    c.fillStyle = "#ff1a2e";
+    for (let i = 0; i < 4; i++) if (hash(i, f, 85) > .5) c.fillRect(hash(i, f, 86) * W, hash(i, f, 87) * H, 80 + hash(i, f, 88) * 500, 6 + hash(i, f, 89) * 20);
+    if (fl > 0) { c.fillStyle = "rgba(255,255,255," + fl * .8 + ")"; c.fillRect(0, 0, W, H); }
+    return;
+  }
+  /* black, POST, then page-out in stepped rows */
+  const out = t > 1500;
+  c.save();
+  if (out) {
+    c.beginPath();
+    for (let i = 0; i < NR; i++) {
+      const s = 1502 + hash(i, 5, 90) * 236, q = seg(t, s, s + 220), x = Math.floor(q * 8) / 8 * W;
+      if (q < 1) c.rect(x, i * RH, W - x, RH);
+    }
+    c.clip();
+  }
+  c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+  font(c, 32, 700); c.textAlign = "left"; c.textBaseline = "middle";
+  if (t < 1000) { if (Math.floor(t / 60) % 2) { c.fillStyle = "#e8e8e8"; c.fillRect(70, 70, 20, 36); } }
+  else {
+    const n = Math.min(POST_TXT.length, 1 + Math.floor((t - 1000) / 60));
+    for (let i = 0; i < n; i++) { c.fillStyle = i === 0 ? "#ffffff" : "#b9c2bd"; c.fillText(POST_TXT[i], 70, 88 + i * 50); }
+    const p = eo(seg(t, 1020, 1480), 2), bw = 1180, bx = (W - bw) / 2, by = 640;
+    c.strokeStyle = "#e8e8e8"; c.lineWidth = 4; c.strokeRect(bx, by, bw, 70);
+    c.fillStyle = "#3dff8f";
+    const cells = Math.floor(p * 28);
+    for (let i = 0; i < cells; i++) c.fillRect(bx + 12 + i * 41.4, by + 12, 33, 46);
+    font(c, 40, 700); c.fillStyle = "#ffffff"; c.fillText("BOOTING SCENE", bx, by - 44);
+    c.textAlign = "right"; c.fillStyle = "#3dff8f"; c.fillText(String(Math.floor(p * 100)).padStart(3, " ") + "%", bx + bw, by - 44);
+  }
+  c.restore();
+  if (out) for (let i = 0; i < NR; i++) {
+    const s = 1502 + hash(i, 5, 90) * 236, q = seg(t, s, s + 220), x = Math.floor(q * 8) / 8 * W;
+    if (q > 0 && q < 1) { c.fillStyle = "#3dff8f"; c.fillRect(x, i * RH + 4, 30, RH - 8); c.fillStyle = "rgba(61,255,143,.3)"; c.fillRect(x - 90, i * RH + 4, 90, RH - 8); }
+  }
+};
+
+/* ---------------- 9. SWEEP (radar) ---------------- */
+let radarFace = null;
+const RADAR_BLIPS = Array.from({ length: 8 }, (_, i) => { const a = hash(i, 1, 900) * TAU, r = 140 + hash(i, 2, 900) * 800; return { a, x: W / 2 + Math.cos(a) * r, y: H / 2 + Math.sin(a) * r * .62, id: "T-" + String(11 + ((hash(i, 3, 900) * 80) | 0)) }; });
+function buildRadarFace() {
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"), cx = W / 2, cy = H / 2;
+  const bg = g.createRadialGradient(cx, cy, 0, cx, cy, 1150);
+  bg.addColorStop(0, "#05200f"); bg.addColorStop(.55, "#03120a"); bg.addColorStop(1, "#010604");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "rgba(61,255,143,.1)"; g.lineWidth = 1;
+  for (let x = cx % 60; x < W; x += 60) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = cy % 60; y < H; y += 60) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let r = 120; r <= 1200; r += 120) {
+    g.strokeStyle = r % 360 === 0 ? "rgba(61,255,143,.6)" : "rgba(61,255,143,.28)"; g.lineWidth = r % 360 === 0 ? 3 : 2;
+    g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.stroke();
+  }
+  for (let d = 0; d < 360; d += 5) {
+    const a = d * Math.PI / 180, big = d % 30 === 0, r0 = big ? 0 : 468, r1 = big ? 1200 : 492;
+    g.strokeStyle = big ? "rgba(61,255,143,.2)" : "rgba(61,255,143,.6)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
+    if (big) {
+      g.font = "700 24px " + MONO; g.fillStyle = "rgba(61,255,143,.85)"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(String((d + 90) % 360).padStart(3, "0"), cx + Math.cos(a) * 436, cy + Math.sin(a) * 436);
+    }
+  }
+  g.font = "700 30px " + MONO; g.textAlign = "left"; g.textBaseline = "top"; g.fillStyle = "#3dff8f";
+  g.fillText("SWEEP 02 // RNG 40", 60, 50); g.fillText("GAIN +12  CLUTTER LOW", 60, 92);
+  g.textAlign = "right"; g.fillText("CONTACTS 08", W - 60, 50); g.fillText("BRG 274  HANDOFF", W - 60, 92);
+  g.textBaseline = "bottom"; g.fillText("TRACK LOCK", W - 60, H - 50);
+  g.textAlign = "left"; g.fillText("N 12.97  E 77.59", 60, H - 50);
+  g.fillStyle = "#3dff8f"; g.beginPath(); g.arc(cx, cy, 9, 0, TAU); g.fill();
+  return cv;
+}
+R.radar = (c, t) => {
+  if (!radarFace) radarFace = buildRadarFace();
+  const cx = W / 2, cy = H / 2, RR = 1250, A0 = -Math.PI / 2;
+  const full = t >= 560 && t <= 840;
+  let turn; /* beam turns: 0..1 paint in, 1..2 hold, 2..3 wipe out */
+  if (t < 560) turn = smooth(seg(t, 0, 560) * .5) * 2 * .5 + seg(t, 0, 560) * .5;
+  else if (t <= 840) turn = 1 + seg(t, 560, 840);
+  else turn = 2 + seg(t, 840, 1400) * .5 + (1 - smooth(1 - seg(t, 840, 1400) * .5) * 2 + 1) * .5 - .5;
+  turn = clamp(turn, 0, 3);
+  const ang = A0 + (turn % 1) * TAU + (turn >= 3 ? TAU : 0);
+  c.save();
+  if (!full) {
+    c.beginPath(); c.moveTo(cx, cy);
+    if (t < 560) c.arc(cx, cy, RR, A0, ang); else c.arc(cx, cy, RR, ang, A0 + TAU);
+    c.closePath(); c.clip();
+  }
+  c.drawImage(radarFace, 0, 0, W, H);
+  /* blips flare as the beam passes and decay */
+  for (const b of RADAR_BLIPS) {
+    const ba = Math.atan2(b.y - cy, b.x - cx);
+    let d = ((ang - ba) % TAU + TAU) % TAU; /* radians behind the beam */
+    if (turn < 1 && (((ba - A0) % TAU + TAU) % TAU) > (turn * TAU)) continue;
+    const k = Math.pow(1 - d / TAU, 3);
+    c.fillStyle = "rgba(61,255,143," + (.25 + .75 * k) + ")";
+    c.fillRect(b.x - 9, b.y - 9, 18, 18);
+    c.strokeStyle = "rgba(200,255,225," + k + ")"; c.lineWidth = 3;
+    c.strokeRect(b.x - 22 - 30 * (1 - k), b.y - 22 - 30 * (1 - k), 44 + 60 * (1 - k), 44 + 60 * (1 - k));
+    font(c, 24, 700); c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = "rgba(61,255,143," + (.35 + .65 * k) + ")";
+    c.fillText(b.id, b.x + 34, b.y);
+  }
+  if (full) {
+    const a = seg(t, 560, 840);
+    c.strokeStyle = "rgba(200,255,225," + (1 - a) + ")"; c.lineWidth = 5;
+    c.beginPath(); c.arc(cx, cy, 40 + eo(a, 2) * 1100, 0, TAU); c.stroke();
+  }
+  c.restore();
+  /* beam with phosphor afterglow trailing behind it */
+  const env = Math.min(1, seg(t, 0, 60), 1 - seg(t, 1340, 1400));
+  for (let k = 0; k < 36; k++) {
+    const a1 = ang - k * .028, a0 = a1 - .03;
+    c.fillStyle = "rgba(61,255,143," + (.6 * Math.pow(1 - k / 36, 2.2) * env) + ")";
+    c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, RR, a0, a1); c.closePath(); c.fill();
+  }
+  c.strokeStyle = "rgba(225,255,238," + env + ")"; c.lineWidth = 7;
+  c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(ang) * RR, cy + Math.sin(ang) * RR); c.stroke();
+};
+
+/* ------------------------------------------------------------------
+   Mock scenes (gallery only, not part of any stinger)
+------------------------------------------------------------------ */
+const CODE = [
+  "package relay", "",
+  "// Fanout pushes every chat event to all live sinks.",
+  "func (h *Hub) Fanout(ctx context.Context, ev Event) error {",
+  "\th.mu.RLock()", "\tdefer h.mu.RUnlock()", "",
+  "\tfor id, sink := range h.sinks {", "\t\tselect {", "\t\tcase sink.ch <- ev:", "\t\t\th.sent.Add(1)",
+  "\t\tcase <-ctx.Done():", "\t\t\treturn ctx.Err()", "\t\tdefault:",
+  "\t\t\tlog.Warn(\"slow sink, dropping\", \"id\", id)", "\t\t}", "\t}", "\treturn nil", "}", "",
+  "func NewHub(size int) *Hub {", "\treturn &Hub{sinks: make(map[string]*Sink, size)}", "}"
+];
+const TOK = /(\/\/.*$)|("[^"]*")|\b(package|func|defer|for|range|select|case|default|return|map|string|int|error|nil|make)\b|\b(\d+)\b|([A-Za-z_]\w*)(?=\()|(\s+)|([A-Za-z_]\w*)|(.)/g;
+function sceneA(c) {
+  c.fillStyle = "#14171f"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#0e1117"; c.fillRect(0, 0, 330, H);
+  c.fillStyle = "#0b0d12"; c.fillRect(330, 0, W - 330, 60);
+  c.fillStyle = "#14171f"; c.fillRect(330, 0, 290, 60);
+  c.fillStyle = "#e5a03c"; c.fillRect(330, 0, 290, 4);
+  font(c, 24); c.textAlign = "left"; c.textBaseline = "middle";
+  c.fillStyle = "#d7dbe6"; c.fillText("hub.go", 362, 32);
+  c.fillStyle = "#636b7f"; c.fillText("sink.go", 660, 32); c.fillText("relay_test.go", 860, 32);
+  const files = ["relay/", "  hub.go", "  sink.go", "  kick.go", "  youtube.go", "  relay_test.go", "cmd/", "  serve/", "overlay/", "  chat.html", "  alerts.html", "go.mod", "README.md"];
+  files.forEach((s, i) => {
+    if (i === 1) { c.fillStyle = "#1c212c"; c.fillRect(0, 92 + i * 42 - 20, 330, 40); }
+    c.fillStyle = i === 1 ? "#ffffff" : s.endsWith("/") ? "#8fa3c8" : "#7b8499"; c.fillText(s, 34, 92 + i * 42);
+  });
+  font(c, 26);
+  const cw = c.measureText("0").width;
+  CODE.forEach((ln, i) => {
+    const y = 110 + i * 39;
+    c.fillStyle = "#454c5e"; c.textAlign = "right"; c.fillText(String(i + 1), 400, y); c.textAlign = "left";
+    let x = 430; const s = ln.replace(/\t/g, "    "); TOK.lastIndex = 0; let m;
+    while ((m = TOK.exec(s))) {
+      if (!m[0]) { TOK.lastIndex++; continue; }
+      c.fillStyle = m[1] ? "#5d6a82" : m[2] ? "#a5d97a" : m[3] ? "#d58bf0" : m[4] ? "#f2a25c" : m[5] ? "#6fb6ff" : m[7] ? "#d7dbe6" : "#8e97ab";
+      if (!m[6]) c.fillText(m[0], x, y);
+      x += m[0].length * cw;
+    }
+  });
+  c.fillStyle = "#1c212c"; c.fillRect(430 + 4 * cw, 110 + 10 * 39 - 18, 14 * cw, 36);
+  c.fillStyle = "#e5a03c"; c.fillRect(430 + 18 * cw, 110 + 10 * 39 - 17, 3, 34);
+  c.fillStyle = "#e5a03c"; c.fillRect(0, H - 40, W, 40);
+  font(c, 22, 700); c.fillStyle = "#14171f"; c.fillText("NORMAL  main  relay/hub.go", 20, H - 19);
+  c.textAlign = "right"; c.fillText("go  utf-8  11:17", W - 20, H - 19); c.textAlign = "left";
+  /* camera box */
+  const bx = 1440, by = 720, bw = 440, bh = 280;
+  c.fillStyle = "#232936"; c.fillRect(bx, by, bw, bh);
+  c.fillStyle = "#3a4356"; c.beginPath(); c.arc(bx + bw / 2, by + 110, 56, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(bx + bw / 2, by + bh + 30, 130, 120, 0, 0, TAU); c.fill();
+  c.fillStyle = "#14171f"; c.fillRect(bx, by + bh, bw, 60);
+  c.strokeStyle = "#e5a03c"; c.lineWidth = 4; c.strokeRect(bx, by, bw, bh);
+}
+function sceneB(c) {
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#1a56d6"); g.addColorStop(1, "#0d3aa6");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let x = 0; x <= W; x += 40) { c.fillStyle = x % 200 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)"; c.fillRect(x, 0, x % 200 === 0 ? 2 : 1, H); }
+  for (let y = 0; y <= H; y += 40) { c.fillStyle = y % 200 === 0 ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.08)"; c.fillRect(0, y, W, y % 200 === 0 ? 2 : 1); }
+  c.strokeStyle = "#ffffff"; c.lineWidth = 4; c.strokeRect(60, 60, W - 120, H - 120);
+  c.lineWidth = 2; c.strokeRect(76, 76, W - 152, H - 152);
+  c.fillStyle = "#ffffff"; c.textAlign = "center"; c.textBaseline = "middle";
+  font(c, 190, 700); c.fillText("STARTING", W / 2, 410); c.fillText("SOON", W / 2, 620);
+  c.strokeStyle = "#ffffff"; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(400, 760); c.lineTo(1520, 760); c.moveTo(400, 740); c.lineTo(400, 780); c.moveTo(1520, 740); c.lineTo(1520, 780); c.stroke();
+  font(c, 40, 700); c.fillStyle = "#ffe27a"; c.fillText("T-MINUS 04:59", W / 2, 830);
+  font(c, 24); c.fillStyle = "rgba(255,255,255,.8)"; c.textAlign = "left";
+  c.fillText("SHEET 01 / LIVE", 100, 116); c.textAlign = "right"; c.fillText("SCALE 1:1  REV C", W - 100, H - 112);
+}
+const SCENES = [sceneA, sceneB];
+
+/* draw one overlay frame. t outside (0, dur) leaves the canvas transparent. */
+const BY_ID = Object.fromEntries(TRANSITIONS.map(x => [x.id, x]));
+function drawFx(c, id, t, scale) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  if (!(t > 0 && t < BY_ID[id].dur)) return;
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  c.save(); R[id](c, t); c.restore();
+}
+function drawScene(c, i, scale) { c.setTransform(scale, 0, 0, scale, 0, 0); c.save(); SCENES[i](c); c.restore(); }
+window.STINGERS = { W, H, FPS, TRANSITIONS, render: (id, ctx, t, scale = 1) => drawFx(ctx, id, t, scale) };
+
+/* ------------------------------------------------------------------
+   Sound. Every transition has one synth graph, built from oscillators,
+   seeded noise buffers, filters and shapers. No samples, no requests.
+   schedule() puts that graph on any BaseAudioContext at a start time,
+   so the gallery (AudioContext) and the stinger renderer
+   (OfflineAudioContext) run the same code. All times below are ms on
+   the transition's own clock, the same clock render(t) uses.
+------------------------------------------------------------------ */
+const AUDIO = (() => {
+  /* ms of audio allowed after dur; the master fades to zero there */
+  const TAIL = { crt: 160, panic: 100, tear: 120, clearance: 140, shell: 120, cipher: 160, trace: 100, rain: 220, radar: 280 };
+  /* per-sound input trim into the master chain, set from the #wav readings */
+  const TRIM = { crt: .31, panic: .5, tear: .48, clearance: .44, shell: .5, cipher: .48, trace: .52, rain: .6, radar: .52 };
+  const POST = 1;
+  const mkCurve = fn => { const n = 2049, a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = fn(i / (n - 1) * 2 - 1); return a; };
+  const SOFT = mkCurve(x => .7 * Math.tanh(x / .7));            /* master ceiling: never above 0.624 (-4.1 dBFS) */
+  const DRIVE = mkCurve(x => Math.tanh(3 * x) / Math.tanh(3));
+  const CRUSH = mkCurve(x => Math.round(x * 4) / 4);            /* 9-level staircase */
+  const bufs = new WeakMap();
+  function noiseBufs(ctx) {
+    let b = bufs.get(ctx); if (b) return b;
+    const sr = ctx.sampleRate, n = Math.round(sr * 3);
+    const mk = fn => { const buf = ctx.createBuffer(1, n, sr); fn(buf.getChannelData(0)); return buf; };
+    b = {
+      white: mk(d => { for (let i = 0; i < n; i++) d[i] = hash(i, 1, 7001) * 2 - 1; }),
+      /* sample-and-hold at about 5.5 kHz, quantised: the bit-crushed one */
+      crush: mk(d => { const hold = Math.max(1, Math.round(sr / 5512)); let v = 0; for (let i = 0; i < n; i++) { if (i % hold === 0) v = Math.round((hash((i / hold) | 0, 2, 7002) * 2 - 1) * 4) / 4; d[i] = v; } }),
+      brown: mk(d => { let v = 0; for (let i = 0; i < n; i++) { v = v * .98 + (hash(i, 3, 7003) * 2 - 1) * .1; d[i] = v * 1.6; } })
+    };
+    bufs.set(ctx, b); return b;
+  }
+  function kit(ctx, when, bus) {
+    const nb = noiseBufs(ctx), srcs = [], ny = ctx.sampleRate / 2;
+    const T = ms => when + ms / 1000;
+    const k = {
+      T, bus, srcs,
+      gain(v, dest) { const g = ctx.createGain(); g.gain.value = v; g.connect(dest || bus); return g; },
+      tee(a, b) { const g = ctx.createGain(); g.connect(a); g.connect(b); return g; },
+      filt(type, f, q, dest) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q == null ? .7 : q; b.connect(dest || bus); return b; },
+      pan(p, dest) { const n = ctx.createStereoPanner(); n.pan.value = p; n.connect(dest || bus); return n; },
+      shape(curve, dest) { const w = ctx.createWaveShaper(); w.curve = curve; w.connect(dest || bus); return w; },
+      /* pts = [ms, value, ms, value, ...] */
+      env(param, pts, exp) {
+        param.setValueAtTime(pts[1], T(pts[0]));
+        for (let i = 2; i < pts.length; i += 2) exp ? param.exponentialRampToValueAtTime(Math.max(1e-4, pts[i + 1]), T(pts[i])) : param.linearRampToValueAtTime(pts[i + 1], T(pts[i]));
+      },
+      osc(type, f, t0, t1, dest) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(dest || bus); o.start(T(t0)); o.stop(T(t1)); srcs.push(o); return o; },
+      noise(kind, t0, t1, dest, seed) { const s = ctx.createBufferSource(); s.buffer = nb[kind]; s.loop = true; s.connect(dest || bus); s.start(T(t0), hash(Math.round((seed || 0) * 16), 5, 7010) * 1.4); s.stop(T(t1)); srcs.push(s); return s; },
+      /* percussive gain: linear attack, exponential decay; dec is roughly the -43 dB time */
+      perc(t, peak, att, dec, dest) { const g = k.gain(0, dest); g.gain.setValueAtTime(0, T(t)); g.gain.linearRampToValueAtTime(peak, T(t + att)); g.gain.setTargetAtTime(0, T(t + att), dec / 5000); return g; },
+      blip(t, f, lvl, dec, dest, type, f1) {
+        const g = k.perc(t, lvl, 1, dec, dest), o = k.osc(type || "sine", f, t, t + 1 + dec * 1.4, g);
+        if (f1) { o.frequency.setValueAtTime(f, T(t)); o.frequency.exponentialRampToValueAtTime(f1, T(t + dec)); }
+        return g;
+      },
+      /* filtered noise hit; lvl is compensated for how much band the filter keeps */
+      burst(t, kind, lvl, dec, ftype, f, q, dest, seed) {
+        const keep = ftype === "bandpass" ? f / (q || .7) * 1.57 / ny : ftype === "lowpass" ? f * 1.2 / ny : 1;
+        const g = k.perc(t, lvl * Math.min(6, 1 / Math.sqrt(Math.min(1, keep))), .5, dec, dest), fl = k.filt(ftype, f, q, g);
+        k.noise(kind, t, t + .5 + dec * 1.4, fl, seed == null ? t : seed); return fl;
+      },
+      thump(t, f0, f1, lvl, dec, dest, hard) {
+        const g = k.perc(t, lvl, 2, dec, hard ? k.shape(DRIVE, dest) : dest), o = k.osc("sine", f0, t, t + 2 + dec * 1.4, g);
+        o.frequency.setValueAtTime(f0, T(t)); o.frequency.exponentialRampToValueAtTime(f1, T(t + dec * .45));
+      },
+      /* short feedback delay; returns its input */
+      echo(ms, fb, lp, wet, dest) {
+        const inp = ctx.createGain(), d = ctx.createDelay(1), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createGain();
+        d.delayTime.value = ms / 1000; f.type = "lowpass"; f.frequency.value = lp; g.gain.value = fb; o.gain.value = wet;
+        inp.connect(d); d.connect(f); f.connect(g); g.connect(d); f.connect(o); o.connect(dest || bus); return inp;
+      }
+    };
+    return k;
+  }
+  const SND = {};
+
+  /* DEAD TUBE: switch click, flyback whine falling with the picture, thump as it
+     hits the line, fizz on the dot, silence, then relay + degauss hit on the cut
+     and a buzzing swell that wobbles down while the picture blooms. */
+  SND.crt = k => {
+    k.burst(0, "white", .5, 9, "bandpass", 2200, 2);
+    k.blip(0, 190, .35, 26, null, "sine", 80);
+    const wg = k.gain(0), wl = k.filt("lowpass", 9000, .5, wg), w1 = k.osc("sine", 7800, 0, 920, wl), w2 = k.osc("triangle", 3900, 0, 920, k.gain(.5, wl));
+    k.env(w1.frequency, [0, 7800, 320, 3100, 640, 520, 900, 180], true);
+    k.env(w2.frequency, [0, 3900, 320, 1550, 640, 260, 900, 90], true);
+    k.env(wg.gain, [0, 0, 12, .09, 320, .12, 640, .08, 900, 0]);
+    const rg = k.gain(0), rl = k.filt("lowpass", 5200, .9, rg); k.noise("white", 0, 350, rl, 2);
+    k.env(rl.frequency, [0, 5200, 320, 220], true); k.env(rg.gain, [0, 0, 30, .2, 290, .17, 335, 0]);
+    k.thump(318, 105, 38, .3, 170, null, true);
+    k.burst(320, "white", .3, 20, "lowpass", 1800, .7);
+    const fg = k.gain(0), fh = k.filt("highpass", 6000, .7, fg); k.noise("white", 640, 910, fh, 3);
+    k.env(fg.gain, [640, .09, 900, 0]);
+    /* power on */
+    k.burst(984, "white", .5, 7, "bandpass", 2600, 2.5);
+    k.thump(996, 96, 40, 1, 230, null, true);
+    k.burst(1000, "white", .45, 26, "bandpass", 700, .8);
+    const dg = k.gain(0), trem = k.gain(1, dg), dd = k.shape(DRIVE, trem), dl = k.filt("lowpass", 900, 1.1, dd);
+    k.osc("sawtooth", 50, 990, 1760, k.gain(.5, dl)); k.osc("sawtooth", 100.7, 990, 1760, k.gain(.4, dl)); k.osc("sine", 50, 990, 1760, k.gain(.5, dl));
+    k.env(dl.frequency, [996, 1100, 1300, 420, 1700, 240], true);
+    k.env(dg.gain, [994, 0, 1002, .4, 1160, .2, 1700, 0]);
+    const lfo = k.osc("sine", 15, 990, 1760), ld = k.gain(0, trem.gain); lfo.disconnect(); lfo.connect(ld);
+    k.env(lfo.frequency, [1000, 15, 1700, 4.5], true); k.env(ld.gain, [1000, .55, 1700, .05]);
+    const ug = k.gain(0), uo = k.osc("sine", 420, 1000, 1420, ug);
+    k.env(uo.frequency, [1000, 420, 1260, 7600], true); k.env(ug.gain, [1000, 0, 1200, .1, 1400, 0]);
+    const sg = k.gain(0), sh = k.filt("highpass", 3600, .7, sg); k.noise("white", 1240, 1960, sh, 4);
+    k.env(sg.gain, [1240, 0, 1290, .13, 1940, 0]);
+    for (let i = 0; i < 16; i++) { const t = 1250 + hash(i, 1, 7400) * 560; k.burst(t, "white", .22 * (1 - (t - 1250) / 800), 3, "highpass", 2500, .7, k.pan(hash(i, 2, 7400) * 1.6 - .8), i); }
+  };
+
+  /* PANIC: crack and a dissonant alarm stab on the flash, a stuttering growl under
+     the trace that swells and is chopped dead at the black, silence, a POST beep on
+     the cut, seek ticks, spin-up and a boot chime, row blips on the way out. */
+  SND.panic = k => {
+    const { T } = k, gate = k.gain(1);
+    gate.gain.setValueAtTime(1, T(897)); gate.gain.linearRampToValueAtTime(0, T(900));
+    k.burst(0, "white", .8, 32, "highpass", 1800, .7, gate);
+    k.thump(0, 150, 48, .9, 130, gate, true);
+    const ag = k.gain(0, gate), trem = k.gain(.6, ag), al = k.filt("lowpass", 3600, .8, trem), ad = k.shape(DRIVE, al);
+    const o1 = k.osc("sawtooth", 392, 0, 900, k.gain(.4, ad)), o2 = k.osc("sawtooth", 415.3, 0, 900, k.gain(.4, ad)), o3 = k.osc("square", 98, 0, 900, k.gain(.3, ad));
+    for (const [o, f] of [[o1, 392], [o2, 415.3], [o3, 98]]) k.env(o.frequency, [0, f * 1.12, 60, f, 740, f, 896, f * 1.5], true);
+    k.env(ag.gain, [0, 0, 6, .85, 160, .6, 260, .2, 740, .15, 894, .7]);
+    const lfo = k.osc("square", 1000 / 34, 0, 900), ld = k.gain(.4, trem.gain); lfo.disconnect(); lfo.connect(ld);
+    for (let i = 0; i < 14; i++) k.burst(180 + i * 30, "crush", .2, 7, "bandpass", 2400 + hash(i, 1, 7500) * 900, 2, gate, i);
+    for (let i = 8; i < 26; i++) if (hash(i, 2, 7500) > .5) k.burst(i * 34, "crush", .2, 22, "bandpass", 500 * Math.pow(2, hash(i, 3, 7500) * 2.6), 1.5, gate, i + 40);
+    /* POST */
+    const bg = k.gain(0), bl = k.filt("lowpass", 5200, .7, bg);
+    k.osc("square", 987.77, 1000, 1100, k.gain(.8, bl)); k.osc("sine", 1975.5, 1000, 1100, k.gain(.3, bl));
+    k.env(bg.gain, [1000, 0, 1003, .42, 1088, .42, 1096, 0]);
+    for (let i = 1; i < 6; i++) { const t = 1000 + i * 60; k.burst(t, "white", .22, 11, "bandpass", 1600, 4, null, i); k.blip(t, 95, .16, 20); }
+    let last = 0;
+    for (let j = 1; j <= 28; j++) { const t = 1020 + 460 * (1 - Math.sqrt(1 - j / 28)); if (t - last < 10) continue; last = t; k.blip(t, 1320 + j * 36, .07, 7, null, "square"); }
+    const sg = k.gain(0), sl = k.filt("lowpass", 500, 2, sg), so = k.osc("sawtooth", 70, 1005, 1700, sl);
+    k.env(so.frequency, [1005, 70, 1490, 220], true); k.env(sl.frequency, [1005, 500, 1490, 1500], true);
+    k.env(sg.gain, [1005, 0, 1100, .08, 1490, .2, 1680, 0]);
+    const ng = k.gain(0), nf = k.filt("bandpass", 400, 2, ng); k.noise("white", 1005, 1700, nf, 5);
+    k.env(nf.frequency, [1005, 400, 1490, 1700], true); k.env(ng.gain, [1005, 0, 1490, .35, 1660, 0]);
+    k.thump(1498, 110, 50, .55, 120);
+    k.blip(1500, 659.26, .28, 130, null, "triangle"); k.blip(1528, 987.77, .26, 150, null, "triangle");
+    for (let i = 0; i < 20; i++) { const s = 1502 + hash(i, 5, 90) * 236; k.blip(s, 440 * Math.pow(2, (i / 20) * 2), .07, 14, k.pan(hash(i, 6, 7500) - .5), "square"); }
+  };
+
+  /* TEAR: crushed stutter bed re-rolled on the picture's 50 ms frames, a staircase
+     saw tearing down into the hit as the blocks finish eating the frame, the same
+     again harder on the cut with three datamosh repeats, then it gates itself out. */
+  SND.tear = k => {
+    const { T } = k, D = 2000, g = k.gain(0), bp = k.filt("bandpass", 1200, 1.2, g), sq = k.osc("square", 110, 0, D, k.gain(.45, bp));
+    k.noise("crush", 0, D, bp, 1);
+    for (let i = 0; i < 40; i++) {
+      const t = i * 50, core = (t >= 450 && t < 600) || (t >= 950 && t < 1100);
+      const e = t < 520 ? Math.pow((t + 50) / 570, 1.5) : t < 1480 ? .55 : .55 * Math.pow(1 - (t - 1480) / 520, 1.3);
+      const on = core || hash(i, 1, 7100) > .3;
+      g.gain.setValueAtTime(e * (core ? (t < 800 ? 1 : 1.5) : on ? .7 + .5 * hash(i, 2, 7100) : .08), T(t));
+      if (!core && hash(i, 3, 7100) > .5) g.gain.setValueAtTime(0, T(t + 26 + hash(i, 4, 7100) * 14));
+      bp.frequency.setValueAtTime(350 * Math.pow(2, hash(i, 5, 7100) * 3.6), T(t));
+      sq.frequency.setValueAtTime(55 * Math.pow(2, (hash(i, 6, 7100) * 4) | 0) * (hash(i, 7, 7100) > .5 ? 1.5 : 1), T(t));
+    }
+    g.gain.setValueAtTime(0, T(D));
+    const hit = (t, lvl, lead) => {
+      const sw = k.gain(0), so = k.osc("sawtooth", 2400, t - lead, t + 10, k.shape(CRUSH, sw));
+      k.env(so.frequency, [t - lead, 2600, t, 70], true); k.env(sw.gain, [t - lead, 0, t - lead + 30, .1 * lvl, t - 8, .42 * lvl, t + 6, 0]);
+      const ng = k.gain(0), nh = k.filt("highpass", 2200, .7, ng); k.noise("crush", t - lead, t + 6, nh, t);
+      k.env(ng.gain, [t - lead, 0, t - 4, .3 * lvl, t + 3, 0]);
+      k.thump(t - 4, 130, 40, lvl, 190, null, true);
+      k.burst(t - 1, "white", .7 * lvl, 30, "highpass", 3000, .7);
+      k.burst(t, "crush", .7 * lvl, 90, "bandpass", 800, .8);
+    };
+    hit(520, .3, 170); hit(1000, 1, 150);
+    for (let i = 0; i < 3; i++) { k.blip(1024 + i * 27, 196, .4 - i * .09, 15, null, "square"); k.blip(1024 + i * 27, 1568, .14 - i * .03, 10, null, "square"); }
+  };
+
+  /* CLEARANCE: door rumble and servo accelerating into a heavy slam with a metal
+     ring and a slap off the walls, four rising pin clicks, bolt and air release on
+     the cut with a verify ping, ratchet as the lock turns, servo hauling the doors. */
+  SND.clearance = k => {
+    const room = k.echo(41, .3, 2400, .4), wall = k.tee(k.bus, room);
+    const rg = k.gain(0), rf = k.filt("lowpass", 170, .7, rg); k.noise("brown", 0, 400, rf, 3);
+    k.env(rg.gain, [0, 0, 200, .15, 372, .55, 386, 0]);
+    const sg = k.gain(0), sf = k.filt("lowpass", 700, 4, sg), so = k.osc("sawtooth", 60, 0, 392, sf);
+    k.env(so.frequency, [0, 60, 380, 150], true); k.env(sg.gain, [0, 0, 40, .12, 370, .2, 386, 0]);
+    k.thump(376, 88, 30, .42, 270, null, true);
+    k.burst(380, "white", .5, 38, "bandpass", 900, .8, wall);
+    [203, 331, 547, 823, 1291].forEach((f, i) => k.blip(380, f, .12 / Math.sqrt(i + 1), 190 - i * 28, wall));
+    [1568, 1760, 1975.5, 2349.3].forEach((f, i) => { const t = 500 + i * 125;
+      k.burst(t, "white", .4, 8, "bandpass", 3200, 3, wall, i); k.blip(t, f, .22, 55, wall); k.blip(t, 150, .3, 24); });
+    /* granted */
+    k.thump(995, 125, 44, 1, 170, null, true);
+    k.burst(998, "white", .6, 20, "bandpass", 1500, 1.2, wall);
+    const hg = k.perc(998, .5, 8, 300), hh = k.filt("highpass", 3400, .7, hg); k.noise("white", 998, 1440, hh, 6);
+    k.blip(1002, 1318.5, .16, 220, wall); k.blip(1002, 1975.5, .09, 170, wall);
+    for (let i = 0; i < 6; i++) k.burst(1020 + i * 24, "white", .14, 5, "bandpass", 2400, 3, null, i + 20);
+    /* doors part */
+    const og = k.gain(0), of = k.filt("lowpass", 800, 5, og), oo = k.osc("sawtooth", 55, 1480, 1996, of), o2 = k.osc("sine", 165, 1480, 1996, k.gain(.25, og));
+    k.env(oo.frequency, [1480, 55, 1980, 170], true); k.env(o2.frequency, [1480, 165, 1980, 510], true);
+    k.env(og.gain, [1480, 0, 1540, .13, 1930, .1, 1986, 0]);
+    const qg = k.gain(0), qf = k.filt("lowpass", 200, .7, qg); k.noise("brown", 1480, 2000, qf, 7);
+    k.env(qg.gain, [1480, 0, 1600, .4, 1990, 0]);
+    k.thump(1986, 130, 70, .35, 50); k.burst(1988, "white", .2, 8, "bandpass", 2000, 2);
+  };
+
+  /* ROOT SHELL: one tick per log line, accelerating like the flood; a thud as the
+     prompt box opens, a ratchet of keys for the command, enter, a two-note confirm
+     landing on the cut, then a falling sweep with row ticks as the lines clear. */
+  SND.shell = k => {
+    let last = -99;
+    for (let n = 2; n <= 76; n++) {
+      const t = 600 * Math.pow((n - 1) / 75, 1 / 1.5); if (t - last < 9) continue; last = t;
+      const r = hash(n, 1, 7200), heavy = hash(n, 2, 7200) > .8, duck = t > 455 ? .5 : 1;
+      k.burst(t, "white", (.2 + .22 * t / 600) * (heavy ? 1.5 : 1) * duck, heavy ? 14 : 6, "bandpass", heavy ? 1400 : 2600 + r * 2600, 2.2, k.pan(r * .8 - .4), n);
+      if (heavy) k.blip(t, 240 + r * 60, .14 * duck, 18);
+    }
+    k.thump(400, 140, 60, .5, 70); k.burst(400, "white", .3, 20, "highpass", 2500, .7);
+    for (let i = 0; i < 10; i++) { const t = 462 + i * 14, r = hash(i, 3, 7200);
+      k.burst(t, "white", .34 + r * .22, 9, "bandpass", 1900 + r * 700, 3, null, i + 100); k.blip(t, 330 + r * 80, .2, 14); }
+    k.burst(604, "white", .6, 22, "bandpass", 1100, 2, null, 120); k.thump(604, 180, 90, .45, 40);
+    k.blip(622, 1174.66, .3, 80, null, "triangle"); k.blip(622, 587.33, .16, 80);
+    k.thump(636, 84, 42, .85, 150, null, true);
+    k.blip(640, 1760, .36, 230, null, "triangle"); k.blip(640, 880, .2, 200); k.burst(640, "white", .22, 40, "highpass", 5000, .7);
+    const sg = k.gain(0), sf = k.filt("bandpass", 5000, 1.5, sg); k.noise("white", 760, 1400, sf, 8);
+    k.env(sf.frequency, [760, 5200, 1380, 600], true); k.env(sg.gain, [760, 0, 840, .5, 1300, .3, 1395, 0]);
+    for (let i = 0; i < 27; i++) k.burst(1020 + i * 14, "white", .13, 5, "highpass", 5000 - i * 120, .7, null, i + 200);
+  };
+
+  /* CIPHER: square-wave data chatter that is random at first and is pulled onto
+     one chord as the key letters lock, a fast rising run for the twelve letters,
+     the chord and a sub landing on the cut, then it thins out with the cells. */
+  SND.cipher = k => {
+    const CH = [220, 329.63, 493.88, 659.26, 987.77, 1318.5], cb = k.filt("bandpass", 1800, .5, k.gain(.55));
+    for (let i = 0; i * 22.5 < 596; i++) {
+      const t = i * 22.5, p = seg(t, 280, 596), r = hash(i, 1, 7300);
+      if (t < 420 && hash(i, 2, 7300) < .14) continue;
+      const f = hash(i, 3, 7300) < p ? CH[1 + ((r * 5) | 0)] * (hash(i, 4, 7300) > .5 ? 2 : 1) : 500 * Math.pow(2, r * 3.2);
+      k.blip(t, f, .25 + .4 * seg(t, 0, 440), 16, k.pan(hash(i, 5, 7300) * 1.2 - .6, cb), "square");
+    }
+    const ng = k.gain(0), nh = k.filt("highpass", 3000, .7, ng); k.noise("crush", 0, 610, nh, 9);
+    k.env(ng.gain, [0, 0, 400, .1, 594, .22, 600, 0]);
+    [440, 493.88, 659.26, 880, 987.77, 1318.5, 1760, 1975.5, 2637, 3520, 3951, 5274].forEach((f, i) => { const t = 440 + i * 13;
+      k.burst(t, "white", .22, 5, "highpass", 4000, .7, null, i); k.blip(t, f, .2, 22); });
+    k.thump(594, 112, 55, .9, 170, null, true);
+    k.burst(598, "white", .45, 26, "highpass", 2500, .7);
+    const cg = k.gain(0), cl = k.filt("lowpass", 6000, 1, cg);
+    k.env(cg.gain, [594, 0, 600, .5, 690, .34, 1140, 0]); k.env(cl.frequency, [596, 6500, 1000, 800], true);
+    CH.forEach((f, i) => { k.osc("sawtooth", f * 1.0025, 590, 1150, k.gain(.2 / (1 + i * .25), k.pan(-.6, cl))); k.osc("sawtooth", f / 1.0025, 590, 1150, k.gain(.2 / (1 + i * .25), k.pan(.6, cl))); });
+    k.osc("sine", 110, 590, 1150, k.gain(.3, cg));
+    for (let i = 0; i < 26; i++) { const t = 692 + hash(i, 6, 7300) * 330; k.burst(t, "white", .16 * (1 - (t - 692) / 420), 4, "highpass", 5000, .7, k.pan(hash(i, 7, 7300) * 1.6 - .8), i + 50); }
+  };
+
+  /* TRACE: one zip per lane, left to right, pitch falling as it decelerates across;
+     a lock hit when the last lane lands, packet ticks during the hold, then the
+     lanes are sucked out to the right, rising and cut short. */
+  SND.trace = k => {
+    for (let i = 0; i < 12; i++) {
+      const s = hash(i, 1, 50) * 138, r = hash(i, 3, 7600), p = k.pan(0), g = k.gain(0, p), f = k.filt("bandpass", 5000, 2.5, g);
+      k.noise("white", s, s + 340, f, i);
+      k.env(f.frequency, [s, 5200 * (.7 + .6 * r), s + 300, 700], true); k.env(g.gain, [s, 0, s + 22, .9, s + 320, 0]); k.env(p.pan, [s, -.9, s + 280, .9]);
+      if (i % 2 === 0) { const zg = k.gain(0, p), zo = k.osc("sawtooth", 2600, s, s + 240, k.filt("lowpass", 4200, .7, zg)); k.env(zo.frequency, [s, 2600 * (.8 + .5 * r), s + 220, 240], true); k.env(zg.gain, [s, 0, s + 12, .1, s + 230, 0]); }
+      const s2 = 662 + hash(i, 2, 51) * 136, p2 = k.pan(0), g2 = k.gain(0, p2), f2 = k.filt("bandpass", 500, 2.5, g2);
+      k.noise("white", s2, s2 + 410, f2, i + 20);
+      k.env(f2.frequency, [s2, 500, s2 + 400, 6200 * (.7 + .6 * r)], true); k.env(g2.gain, [s2, 0, s2 + 200, .2, s2 + 370, .9, s2 + 400, 0]); k.env(p2.pan, [s2, -.3, s2 + 400, .95]);
+      if (i % 2) { const zg = k.gain(0, p2), zo = k.osc("sawtooth", 200, s2, s2 + 404, k.filt("lowpass", 4200, .7, zg)); k.env(zo.frequency, [s2, 200, s2 + 400, 3000 * (.8 + .5 * r)], true); k.env(zg.gain, [s2, 0, s2 + 370, .09, s2 + 400, 0]); }
+    }
+    k.thump(536, 108, 40, 1, 180, null, true);
+    k.burst(539, "white", .55, 22, "highpass", 2200, .7); k.burst(540, "crush", .5, 60, "bandpass", 1400, 1);
+    for (let i = 0; i < 8; i++) k.blip(552 + i * 14, 1800 + hash(i, 4, 7600) * 2400, .1, 8, k.pan(hash(i, 5, 7600) * 1.6 - .8), "square");
+  };
+
+  /* DOWNPOUR: a rain of short down-chirped grains on a minor pentatonic, denser
+     and lower as the curtain falls, hiss underneath, a soft landing when it fills,
+     then the grains thin out and drop an octave as it falls away. */
+  SND.rain = k => {
+    const SC = [0, 3, 5, 7, 10], note = i => 293.66 * Math.pow(2, (SC[i % 5] + 12 * ((i / 5) | 0)) / 12);
+    const wet = k.echo(83, .34, 3800, .4), both = k.tee(k.bus, wet);
+    const grain = (i, t, idx, lvl, type) => { const f = note(clamp(Math.round(idx), 0, 14)); k.blip(t, f * 1.6, lvl, 10 + hash(i, 1, 7700) * 24, k.pan(hash(i, 2, 7700) * 1.8 - .9, both), type, f); };
+    for (let i = 0; i < 120; i++) { const t = 560 * Math.pow(hash(i, 3, 7700), .6); grain(i, t, 14 - 10 * t / 560 + (hash(i, 4, 7700) - .5) * 7, .1 + .14 * hash(i, 5, 7700), hash(i, 6, 7700) > .7 ? "triangle" : "sine"); }
+    for (let i = 0; i < 10; i++) grain(i + 200, 575 + hash(i, 7, 7700) * 120, 3 + hash(i, 8, 7700) * 8, .1, "sine");
+    for (let i = 0; i < 70; i++) { const u = Math.pow(hash(i, 9, 7700), 1.6), t = 702 + 560 * u; grain(i + 300, t, 8 - 7 * u + (hash(i, 10, 7700) - .5) * 5, (.2 - .13 * u), "triangle"); }
+    const hg = k.gain(0), hf = k.filt("highpass", 5200, .7, hg); k.noise("white", 0, 1260, hf, 10);
+    k.env(hg.gain, [0, 0, 300, .07, 556, .15, 700, .06, 1250, 0]);
+    k.thump(556, 84, 42, .85, 200);
+    k.burst(560, "white", .4, 120, "lowpass", 1900, .7);
+    [2, 4, 7, 9].forEach((n, i) => grain(i + 400, 560, n, .2, "sine"));
+  };
+
+  /* SWEEP: beam noise and hum that pan with the beam angle, a small ping as the
+     beam crosses each contact, the main sonar ping when the first pass closes and
+     the ring goes out, with an echo that lands on the cut, then a quieter pass. */
+  SND.radar = k => {
+    const A0 = -Math.PI / 2;
+    const turnAt = t => clamp(t < 560 ? smooth(seg(t, 0, 560) * .5) * 2 * .5 + seg(t, 0, 560) * .5 : t <= 840 ? 1 + seg(t, 560, 840) : 2 + seg(t, 840, 1400) * .5 + (1 - smooth(1 - seg(t, 840, 1400) * .5) * 2 + 1) * .5 - .5, 0, 3);
+    const frac = t => { const u = turnAt(t); return u - Math.floor(u); };
+    const curve = new Float32Array(141); for (let i = 0; i < 141; i++) curve[i] = Math.cos(A0 + frac(i * 10) * TAU) * .8;
+    const p = k.pan(0); p.pan.setValueCurveAtTime(curve, k.T(0), 1.4);
+    const bg = k.gain(0, p), bf = k.filt("bandpass", 900, 1.2, bg); k.noise("white", 0, 1400, bf, 11);
+    k.env(bg.gain, [0, 0, 60, .5, 540, .5, 600, .22, 840, .3, 1100, .4, 1400, 0]); k.env(bf.frequency, [0, 700, 560, 1300, 840, 1100, 1400, 380], true);
+    const hg = k.gain(0, p); k.osc("sine", 110, 0, 1400, hg); k.osc("triangle", 55, 0, 1400, k.gain(.6, hg));
+    k.env(hg.gain, [0, 0, 60, .13, 1100, .1, 1400, 0]);
+    RADAR_BLIPS.forEach((b, i) => {
+      const rel = (((Math.atan2(b.y - H / 2, b.x - W / 2) - A0) % TAU + TAU) % TAU) / TAU, px = clamp((b.x - W / 2) / (W / 2), -1, 1) * .8;
+      for (let t = 2; t < 1400; t += 2) { const a = frac(t - 2), c = frac(t);
+        if (a < rel && c >= rel && (t < 560 || t > 842)) { const first = t < 560; k.blip(t, (first ? 1568 : 1174.66) + 196 * (i % 4), first ? .16 : .09, first ? 70 : 50, k.pan(px)); } }
+    });
+    const ech = k.echo(140, .38, 2200, .55), both = k.tee(k.bus, ech);
+    k.thump(556, 72, 40, .7, 210);
+    k.burst(560, "white", .3, 6, "bandpass", 2500, 2, both);
+    k.blip(560, 932.33, .6, 400, both, "sine", 912); k.blip(560, 1864.7, .1, 150, both); k.blip(560, 466.16, .26, 300, both);
+  };
+
+  function schedule(id, ctx, when, destination) {
+    const tr = BY_ID[id], end = when + (tr.dur + TAIL[id]) / 1000;
+    const bus = ctx.createGain(), comp = ctx.createDynamicsCompressor(), post = ctx.createGain(), clip = ctx.createWaveShaper(), out = ctx.createGain();
+    bus.gain.value = TRIM[id]; post.gain.value = POST; clip.curve = SOFT;
+    comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .12;
+    bus.connect(comp); comp.connect(post); post.connect(clip); clip.connect(out); out.connect(destination || ctx.destination);
+    out.gain.setValueAtTime(1, end - .03); out.gain.linearRampToValueAtTime(0, end);
+    const k = kit(ctx, when, bus); SND[id](k);
+    let dead = false;
+    const kill = () => { try { out.disconnect(); } catch (e) {} for (const s of k.srcs) { try { s.stop(); } catch (e) {} } };
+    return { id, when, end, stop() {
+      if (dead) return; dead = true;
+      const now = ctx.currentTime;
+      if (now >= end) { kill(); return; }
+      try { out.gain.cancelScheduledValues(now); out.gain.setValueAtTime(1, now); out.gain.linearRampToValueAtTime(0, now + .012); } catch (e) {}
+      setTimeout(kill, 40);
+    } };
+  }
+  function renderOffline(id, sampleRate = 48000) {
+    const tr = BY_ID[id], OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OC(2, Math.ceil((tr.dur + TAIL[id]) / 1000 * sampleRate), sampleRate);
+    schedule(id, oc, 0, oc.destination);
+    return oc.startRendering();
+  }
+  return { schedule, renderOffline, tail: id => TAIL[id] };
+})();
+window.STINGERS.audio = AUDIO;
+
+/* ------------------------------------------------------------------
+   Gallery
+------------------------------------------------------------------ */
+const PAUSE = 1700, ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9.5 2H14v4.5M6.5 14H2V9.5M14 2L9 7M2 14l5-5"/></svg>';
+const stages = new Set();
+let modalStage = null;
+function makeStage(tr, idx, big) {
+  const fig = document.createElement("figure");
+  fig.innerHTML = '<div class="stage"><canvas></canvas><canvas></canvas>' + (big ? "" : '<button class="big" aria-label="enlarge">' + ICON + "</button>") + '</div><div class="bar"><i></i><b style="left:' + (tr.cut / tr.dur * 100) + '%"></b></div>' +
+    '<figcaption><span class="n">' + String(idx + 1).padStart(2, "0") + '</span><span class="name"></span><span class="m">' + tr.dur + " ms / cut " + tr.cut + '</span><span class="l"></span></figcaption>';
+  fig.querySelector(".name").textContent = tr.name; fig.querySelector(".l").textContent = tr.line;
+  if (tr.pick) { const pk = document.createElement("span"); pk.className = "pk"; pk.textContent = "chosen"; fig.querySelector(".name").appendChild(pk); }
+  const host = fig.firstChild, cvs = host.querySelectorAll("canvas"), bar = fig.querySelector(".bar i");
+  const st = { tr, fig, host, visible: big, t0: performance.now() + 500 + idx * 330, flip: false, shown: -1, idle: false, scale: 0,
+    sc: cvs[0].getContext("2d"), fx: cvs[1].getContext("2d"),
+    resize() {
+      const w = Math.max(1, Math.round(host.clientWidth * Math.min(2, window.devicePixelRatio || 1)));
+      if (cvs[0].width === w) return;
+      for (const cv of cvs) { cv.width = w; cv.height = Math.round(w * 9 / 16); }
+      st.scale = w / W; st.shown = -1; st.idle = false;
+    },
+    at(el) {
+      if (!st.scale) st.resize();
+      const from = st.flip ? 1 : 0, sc = el >= tr.cut ? 1 - from : from;
+      if (sc !== st.shown) { drawScene(st.sc, sc, st.scale); st.shown = sc; }
+      if (el > 0 && el < tr.dur) { drawFx(st.fx, tr.id, el, st.scale); st.idle = false; bar.style.transform = "scaleX(" + el / tr.dur + ")"; }
+      else if (!st.idle) { drawFx(st.fx, tr.id, -1, st.scale); st.idle = true; bar.style.transform = "scaleX(" + (el >= tr.dur ? 1 : 0) + ")"; }
+    },
+    frame(now) {
+      let el = now - st.t0; const period = tr.dur + PAUSE;
+      while (el >= period) { st.t0 += period; el -= period; st.flip = !st.flip; }
+      st.at(el);
+    },
+    replay() { const now = performance.now(); if (now - st.t0 >= tr.dur) st.flip = !st.flip; st.t0 = now; }
+  };
+  host.addEventListener("click", e => { if (e.target.closest(".big")) openModal(tr, idx); else { st.replay(); cue(st); } });
+  return st;
+}
+const grid = document.getElementById("grid"), modal = document.getElementById("modal");
+
+/* Sound in the gallery. Off until the header button is clicked (browsers need a
+   gesture). One tile sounds at a time: a grid tile when tapped, the enlarged
+   tile on every loop. Picture and sound are tied through the audio clock: the
+   sound is scheduled at an audio time and the tile's t0 is set to the moment
+   that audio time is heard. */
+let actx = null, soundOn = false, sounding = null;
+const sndBtn = document.getElementById("snd");
+function sndState(s) { sndBtn.textContent = "sound: " + s; sndBtn.setAttribute("aria-pressed", s === "on" ? "true" : "false"); }
+function outStamp() { const ts = actx.getOutputTimestamp ? actx.getOutputTimestamp() : null; return ts && ts.contextTime > 0 && ts.performanceTime > 0 ? ts : null; }
+/* performance.now() time at which audio time a is heard, and the inverse */
+function heardAt(a) { const ts = outStamp(); return ts ? ts.performanceTime + (a - ts.contextTime) * 1000 : performance.now() + (a - actx.currentTime + (actx.outputLatency || actx.baseLatency || 0)) * 1000; }
+function audioFor(p) { const ts = outStamp(); return ts ? ts.contextTime + (p - ts.performanceTime) / 1000 : actx.currentTime + (p - performance.now()) / 1000 - (actx.outputLatency || actx.baseLatency || 0); }
+function stopSound() { if (!sounding) return; sounding.h.stop(); sounding.st.fig.classList.remove("snd"); sounding = null; }
+function startSound(st, when, t0) {
+  stopSound();
+  sounding = { st, t0, h: AUDIO.schedule(st.tr.id, actx, when, actx.destination), endPerf: t0 + st.tr.dur + AUDIO.tail(st.tr.id) + 80 };
+  st.fig.classList.add("snd");
+}
+/* a tap: restart picture and sound together, a few ms ahead so the graph is ready */
+function cue(st) {
+  if (!soundOn) return;
+  const when = actx.currentTime + .06; let t0 = heardAt(when); const now = performance.now();
+  if (!(t0 > now && t0 < now + 600)) t0 = now + 60;
+  st.t0 = t0; startSound(st, when, t0);
+}
+/* enlarged tile: schedule each loop's sound shortly before that loop starts */
+function modalSound(now) {
+  const st = modalStage, period = st.tr.dur + PAUSE;
+  let next = st.t0; while (next < now) next += period;
+  if (sounding && sounding.st === st && Math.abs(sounding.t0 - next) < 1) return;
+  if (next - now > 300) return;
+  const when = audioFor(next);
+  if (when < actx.currentTime + .012) return; /* too late for this loop, catch the next */
+  startSound(st, when, next);
+}
+sndBtn.addEventListener("click", () => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (soundOn) { soundOn = false; stopSound(); sndState("off"); setTimeout(() => { if (!soundOn && actx) actx.suspend(); }, 80); return; }
+  try { if (!actx) actx = new AC({ latencyHint: "interactive" }); } catch (e) { sndState("n/a"); sndBtn.disabled = true; return; }
+  sndState("...");
+  actx.resume().then(() => { soundOn = actx.state === "running"; sndState(soundOn ? "on" : "blocked"); }, () => sndState("blocked"));
+});
+function openModal(tr, idx) {
+  closeModal();
+  modalStage = makeStage(tr, idx, true); modalStage.t0 = performance.now() + 350;
+  modal.appendChild(modalStage.fig); modal.classList.add("on");
+}
+function closeModal() { stopSound(); if (modalStage) { modalStage.fig.remove(); modalStage = null; } modal.classList.remove("on"); }
+modal.addEventListener("click", e => { if (e.target === modal || e.target.id === "close") closeModal(); });
+addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+function startGallery(freeze) {
+  const io = "IntersectionObserver" in window ? new IntersectionObserver(es => { for (const e of es) e.target._st.visible = e.isIntersecting; }, { rootMargin: "40px" }) : null;
+  TRANSITIONS.forEach((tr, i) => {
+    const st = makeStage(tr, i, false); st.fig._st = st; grid.appendChild(st.fig); stages.add(st);
+    if (io) io.observe(st.fig); else st.visible = true;
+  });
+  const fit = () => { for (const st of stages) st.resize(); if (modalStage) modalStage.resize(); if (freeze) frozen(); };
+  const frozen = () => { let i = 0; for (const st of stages) { st.shown = -1; st.at(st.tr.dur * (++i) / (stages.size + 1)); } };
+  addEventListener("resize", fit);
+  if (freeze) { requestAnimationFrame(fit); return; }
+  const loop = now => {
+    if (sounding && now > sounding.endPerf) stopSound();
+    if (modalStage) { modalStage.resize(); modalStage.frame(now); if (soundOn) modalSound(now); }
+    else for (const st of stages) if (st.visible) st.frame(now);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+/* ------------------------------------------------------------------
+   Capture hooks (hash only):
+     #shot=id,ms        one transition at t=ms over its scene, full window
+     #shot=id,ms,alpha  overlay alone on a magenta/white check
+     #freeze            gallery with every tile held mid-transition
+     #verify            measures alpha cover per frame, prints JSON
+     #wav=id            renders the sound offline, prints levels, draws the waveform
+------------------------------------------------------------------ */
+function shot(id, ms, alpha) {
+  document.body.className = "shot";
+  const host = document.createElement("div"); host.id = "shot";
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; host.appendChild(cv); document.body.appendChild(host);
+  const c = cv.getContext("2d"), tr = BY_ID[id], off = document.createElement("canvas"); off.width = W; off.height = H;
+  drawFx(off.getContext("2d"), id, ms, 1);
+  if (alpha) { for (let y = 0; y < H; y += 60) for (let x = 0; x < W; x += 60) { c.fillStyle = ((x + y) / 60) & 1 ? "#ff00ff" : "#ffffff"; c.fillRect(x, y, 60, 60); } }
+  else drawScene(c, ms >= tr.cut ? 1 : 0, 1);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(off, 0, 0);
+}
+function verify() {
+  document.body.className = "shot";
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const c = cv.getContext("2d", { willReadFrequently: true }), out = [];
+  const stat = (id, t) => { drawFx(c, id, t, 1); const d = c.getImageData(0, 0, W, H).data; let mn = 255, mx = 0, sum = 0; for (let i = 3; i < d.length; i += 4) { const a = d[i]; if (a < mn) mn = a; if (a > mx) mx = a; } for (let i = 0; i < d.length; i += 97) sum = (sum * 31 + d[i]) >>> 0; return { mn, mx, sum }; };
+  for (const tr of TRANSITIONS) {
+    const fr = 1000 / FPS, n = Math.round(tr.dur / fr), covered = [];
+    for (let k = 0; k <= n; k++) if (stat(tr.id, k * fr).mn === 255) covered.push(k);
+    const contiguous = covered.every((k, i) => i === 0 || k === covered[i - 1] + 1);
+    const cutFrame = Math.round(tr.cut / fr);
+    const a = stat(tr.id, tr.dur * .31).sum; stat(tr.id, tr.dur * .77); const b = stat(tr.id, tr.dur * .31).sum;
+    out.push({ id: tr.id, dur: tr.dur, cut: tr.cut, frames: n, coverFrames: covered.length, coverFromMs: covered.length ? +(covered[0] * fr).toFixed(1) : null, coverToMs: covered.length ? +(covered[covered.length - 1] * fr).toFixed(1) : null,
+      contiguous, cutCovered: [cutFrame - 2, cutFrame - 1, cutFrame, cutFrame + 1, cutFrame + 2].every(k => covered.includes(k)),
+      startMaxAlpha: stat(tr.id, 0).mx, endMaxAlpha: stat(tr.id, tr.dur).mx, firstFrameMaxAlpha: stat(tr.id, fr).mx, deterministic: a === b });
+  }
+  const pre = document.createElement("pre"); pre.id = "verify"; pre.textContent = JSON.stringify(out, null, 1); document.body.appendChild(pre);
+}
+async function wavPage(id) {
+  document.body.className = "shot";
+  const box = document.createElement("div"); box.id = "wav"; document.body.appendChild(box);
+  const cv = document.createElement("canvas"), cols = document.createElement("div"), pre = document.createElement("pre"), tab = document.createElement("pre");
+  cols.className = "cols"; pre.id = "wavstats"; cols.append(pre, tab); box.append(cv, cols);
+  const tr = BY_ID[id];
+  if (!tr) { pre.textContent = "unknown id " + id; document.title = "wav error"; return; }
+  pre.textContent = "rendering " + id + " ...";
+  try {
+    const SR = 48000, buf = await AUDIO.renderOffline(id, SR), again = await AUDIO.renderOffline(id, SR);
+    const L = buf.getChannelData(0), Rr = buf.getChannelData(1), L2 = again.getChannelData(0), R2 = again.getChannelData(1), n = buf.length;
+    const dB = x => x > 1e-7 ? (20 * Math.log10(x)).toFixed(1) : "-inf", ms = i => i / SR * 1000;
+    let peak = 0, peakAt = 0, ss = 0, clipped = 0, maxDiff = 0, tailSS = 0, lastPk = 0;
+    const durN = Math.round(tr.dur / 1000 * SR);
+    for (let i = 0; i < n; i++) {
+      const a = Math.abs(L[i]), b = Math.abs(Rr[i]), m = a > b ? a : b;
+      if (m > peak) { peak = m; peakAt = i; } if (m >= .999) clipped++;
+      ss += L[i] * L[i] + Rr[i] * Rr[i]; if (i >= durN) tailSS += L[i] * L[i] + Rr[i] * Rr[i];
+      if (i >= n - 96 && m > lastPk) lastPk = m;
+      const df = Math.max(Math.abs(L[i] - L2[i]), Math.abs(Rr[i] - R2[i])); if (df > maxDiff) maxDiff = df;
+    }
+    /* rms of [a, b) samples over both channels */
+    const cum = new Float64Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + (L[i] * L[i] + Rr[i] * Rr[i]) / 2;
+    const rms = (a, b) => Math.sqrt((cum[Math.min(n, b)] - cum[Math.max(0, a)]) / Math.max(1, Math.min(n, b) - Math.max(0, a)));
+    /* loudest 20 ms windows, 5 ms hop, at least 120 ms apart: the accents */
+    const win = SR * .02, hop = SR * .005, cand = [];
+    for (let a = 0; a + win <= n; a += hop) cand.push([rms(a, a + win), ms(a + win / 2)]);
+    cand.sort((x, y) => y[0] - x[0]);
+    const acc = []; for (const c of cand) { if (acc.length < 4 && acc.every(x => Math.abs(x[1] - c[1]) >= 120)) acc.push(c); }
+    /* K-weighting approximation (38 Hz high-pass, +4 dB shelf at 1.5 kHz), loudest 400 ms */
+    const oc = new OfflineAudioContext(2, n, SR), src = oc.createBufferSource(), hp = oc.createBiquadFilter(), sh = oc.createBiquadFilter();
+    src.buffer = buf; hp.type = "highpass"; hp.frequency.value = 38; hp.Q.value = .5; sh.type = "highshelf"; sh.frequency.value = 1500; sh.gain.value = 4;
+    src.connect(hp); hp.connect(sh); sh.connect(oc.destination); src.start(0);
+    const kb = await oc.startRendering(), K0 = kb.getChannelData(0), K1 = kb.getChannelData(1);
+    const kc = new Float64Array(n + 1); for (let i = 0; i < n; i++) kc[i + 1] = kc[i] + K0[i] * K0[i] + K1[i] * K1[i];
+    let loud = 0, kAll = kc[n] / n; const w4 = Math.min(n, SR * .4);
+    for (let a = 0; a + w4 <= n; a += hop) loud = Math.max(loud, (kc[a + w4] - kc[a]) / w4);
+    const lk = x => x > 1e-12 ? (-0.691 + 10 * Math.log10(x)).toFixed(1) : "-inf";
+    const stats = {
+      id, sampleRate: SR, channels: buf.numberOfChannels, frames: n,
+      durationMs: +ms(n).toFixed(2), expectedMs: tr.dur + AUDIO.tail(id), dur: tr.dur, tail: AUDIO.tail(id), cut: tr.cut,
+      peakDbfs: +dB(peak), peakAtMs: Math.round(ms(peakAt)), rmsDbfs: +dB(Math.sqrt(ss / (2 * n))),
+      loud400Lkfs: +lk(loud), loudWholeLkfs: +lk(kAll),
+      accentMs: Math.round(acc[0][1]), accentMinusCutMs: Math.round(acc[0][1] - tr.cut),
+      accents: acc.map(x => Math.round(x[1]) + "ms " + dB(x[0])).join(", "),
+      tailRmsDbfs: dB(Math.sqrt(tailSS / (2 * Math.max(1, n - durN)))), last2msPeakDbfs: dB(lastPk),
+      clippedSamples: clipped, silent: peak < 1e-4,
+      /* two renders compared sample by sample; Chromium sums node inputs in no fixed order, so the last float bit can differ */
+      rerenderMaxDiff: maxDiff, deterministic: maxDiff < 1e-5
+    };
+    pre.textContent = JSON.stringify(stats, null, 1);
+    let rows = "rms per 50 ms (dBFS)\n";
+    for (let t = 0; t < ms(n); t += 50) { const r = rms(Math.round(t / 1000 * SR), Math.round((t + 50) / 1000 * SR)), d = r > 1e-7 ? 20 * Math.log10(r) : -99;
+      rows += String(t).padStart(5) + " " + (d <= -99 ? "  -inf" : d.toFixed(1).padStart(6)) + " " + "#".repeat(Math.max(0, Math.round((d + 60) / 1.5))) + (t <= tr.cut && tr.cut < t + 50 ? "  <- cut" : "") + (t <= tr.dur && tr.dur < t + 50 ? "  <- dur" : "") + "\n"; }
+    tab.textContent = rows;
+    /* waveform: min/max per column of the louder channel, full scale top to bottom */
+    const CW = 1560, CH = 300; cv.width = CW; cv.height = CH;
+    const g = cv.getContext("2d"), X = t => t / ms(n) * CW, mid = CH / 2;
+    g.fillStyle = "rgba(255,207,92,.08)"; g.fillRect(X(tr.cover[0]), 0, X(tr.cover[1]) - X(tr.cover[0]), CH);
+    g.font = "11px " + MONO; g.textBaseline = "top";
+    for (let t = 0; t <= ms(n); t += 100) { g.fillStyle = "rgba(213,245,225,.12)"; g.fillRect(X(t), 0, 1, CH); g.fillStyle = "#6f9a82"; g.fillText(String(t), X(t) + 3, 2); }
+    g.fillStyle = "rgba(255,92,108,.6)"; for (const y of [mid - .708 * mid, mid + .708 * mid]) for (let x = 0; x < CW; x += 12) g.fillRect(x, y, 6, 1);
+    g.fillStyle = "#3dff8f";
+    for (let x = 0; x < CW; x++) { let lo = 1, hi = -1; const a = Math.floor(x / CW * n), b = Math.floor((x + 1) / CW * n);
+      for (let i = a; i < b; i++) { const v = Math.abs(L[i]) > Math.abs(Rr[i]) ? L[i] : Rr[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      g.fillRect(x, mid - hi * mid, 1, Math.max(1, (hi - lo) * mid)); }
+    g.fillStyle = "#ffcf5c"; g.fillRect(X(tr.cut) - 1, 0, 2, CH); g.fillText("cut " + tr.cut, X(tr.cut) + 4, CH - 14);
+    g.fillStyle = "#e9fff2"; g.fillRect(X(tr.dur) - 1, 0, 2, CH); g.fillText("dur " + tr.dur, X(tr.dur) - 62, CH - 14);
+    g.fillStyle = "#ff5c6c"; g.fillText("-3 dBFS", 4, mid - .708 * mid - 13);
+    window.WAV_STATS = stats; document.title = "wav done";
+  } catch (e) { pre.textContent = "error: " + (e && e.stack || e); document.title = "wav error"; }
+}
+const hashArg = decodeURIComponent(location.hash.slice(1));
+if (hashArg.startsWith("shot=")) { const p = hashArg.slice(5).split(","); shot(p[0], +p[1], p[2] === "alpha"); }
+else if (hashArg === "verify") verify();
+else if (hashArg.startsWith("wav=")) wavPage(hashArg.slice(4));
+else startGallery(hashArg === "freeze");
+</script>
+</body>
+</html>

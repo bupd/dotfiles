@@ -1,0 +1,3 @@
+# Ticker text, one item per line. Written by ticker-control.html; editing by hand works too.
+reading the Valve New Employee Handbook
+next: SCIM, a hand-written implementation

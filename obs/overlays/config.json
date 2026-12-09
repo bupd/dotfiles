@@ -1,0 +1,54 @@
+{
+  "twitch": {
+    "channel": "prasanthbupd"
+  },
+  "kick": {
+    "channel": "bupd"
+  },
+  "youtube": {
+    "handle": "prasanthbupd"
+  },
+  "x": {
+    "handle": ""
+  },
+  "bridge_ws": "",
+  "ignore_users": [
+    "nightbot",
+    "streamelements",
+    "streamlabs",
+    "moobot",
+    "fossabot",
+    "botrix",
+    "kickbot"
+  ],
+  "hide_commands": true,
+  "chat": {
+    "position": "top-right",
+    "width": 500,
+    "height": 320,
+    "margin": 28,
+    "font_size": 17,
+    "max_lines": 40,
+    "opacity": 0.8,
+    "title": "chat@stream: ~ (tail -f /var/log/chat)",
+    "show_tag": false,
+    "show_time": false,
+    "show_status": true,
+    "show_alerts": true,
+    "emotes": true
+  },
+  "alerts": {
+    "position": "center",
+    "width": 940,
+    "duration_ms": 5000,
+    "kinds": [
+      "sub",
+      "resub",
+      "gift",
+      "member",
+      "follow",
+      "raid"
+    ],
+    "max_queue": 20
+  }
+}

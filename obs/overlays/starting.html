@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>starting soon</title>
+<!-- Full-screen "starting soon" scene, opaque, 1920x1080.
+     starting.html?mins=5&title=STARTING SOON     counts down from the moment the scene is shown
+     starting.html?at=21:30                       counts down to a wall-clock time instead
+     Without mins or at, the length comes from the Scenes section of ticker-control.html (GET /scenes), and
+     Restart countdown there starts it again. The "tonight" lines are the first ticker items (GET /ticker).
+     At zero the page changes to a "going live" state that keeps running until the scene is switched.
+     seed=anything repeats one run exactly, for screenshots.
+     Cost: one 200 ms timer for all text, one 261x37 canvas stepped ten times a second, transform and opacity
+     animations only. -->
+<link rel="stylesheet" href="overlay.css">
+<link rel="stylesheet" href="scenes.css">
+<style>
+  #kicker { position: absolute; left: 64px; top: 66px; font-size: 20px; font-weight: 700; letter-spacing: 0.14em; color: var(--dimg); white-space: nowrap; }
+  #kicker b { color: var(--g); }
+  #title { position: absolute; left: 60px; top: 92px; width: 1056px; height: 150px; margin: 0; font-size: 128px; font-weight: 700; line-height: 150px; white-space: pre;
+           color: #eafff2; text-shadow: 0 0 18px rgba(61, 255, 143, 0.35); }
+  #title .cursor { width: 0.36em; height: 0.74em; margin-left: 0.14em; vertical-align: -0.04em; background: var(--g2); }
+
+  #tlabel { position: absolute; left: 66px; top: 258px; font-size: 22px; font-weight: 700; letter-spacing: 0.22em; color: var(--g); white-space: nowrap; }
+  #tlabel span { margin-left: 1.2em; color: var(--dimg); letter-spacing: 0.1em; }
+  #digits { position: absolute; left: 52px; top: 286px; width: 1070px; height: 230px; font-size: 250px; font-weight: 700; line-height: 230px; white-space: pre;
+            color: #f2fff7; text-shadow: 0 0 26px rgba(61, 255, 143, 0.4); }
+  #digits.last { color: var(--amb); text-shadow: 0 0 26px rgba(255, 181, 61, 0.35); }
+  #prog { position: absolute; left: 64px; top: 532px; width: 1048px; height: 26px; }
+  #prog > i { transition: transform 1s linear; }
+  #prog::after { background: repeating-linear-gradient(to right, transparent 0 16px, var(--bg0) 16px 18px); }
+  /* Going live: the bar stops filling and a block runs along it instead. */
+  #run { position: absolute; left: 0; top: 0; width: 180px; height: 100%; background: var(--g); opacity: 0; will-change: transform; }
+  .live #prog > i { opacity: 0.22; }
+  .live #run { opacity: 1; animation: run 2.6s linear infinite; }
+  @keyframes run { from { transform: translateX(-180px); } to { transform: translateX(1048px); } }
+
+  #reads { position: absolute; left: 64px; top: 574px; width: 1048px; display: flex; gap: 44px; font-size: 20px; font-weight: 700; color: var(--dimg); white-space: nowrap; }
+  #reads b { margin-left: 0.7ch; color: #7dffb0; }
+
+  #tonight { left: 64px; top: 632px; width: 1048px; height: 232px; }
+  #items { position: absolute; left: 20px; right: 20px; top: 40px; }
+  #items .it { display: flex; align-items: center; height: 46px; font-size: 30px; white-space: nowrap; }
+  #items .no { flex: none; margin-right: 0.8em; font-size: 22px; font-weight: 700; color: var(--dimg); }
+  #items .tag { flex: none; margin-right: 0.6em; padding: 0 0.45em; height: 32px; line-height: 32px; background: var(--amb); color: var(--ink); font-size: 20px; font-weight: 700; text-transform: uppercase; }
+  #items .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: #eafff2; }
+  #items .none .tx { font-weight: 400; color: var(--dimg); }
+  /* One or two items get the room of four. */
+  #items.few { top: 52px; }
+  #items.few .it { height: 76px; font-size: 40px; }
+  #items.few .no { font-size: 26px; }
+  #items.few .tag { height: 40px; line-height: 40px; font-size: 24px; }
+
+  #life { left: 64px; top: 888px; width: 1048px; height: 152px; }
+  #cells { position: absolute; left: 1px; top: 1px; width: 1044px; height: 148px; image-rendering: pixelated; }
+  #life > .meta { background: rgba(1, 7, 4, 0.85); padding: 0 10px; right: 0; }
+
+  #checks { left: 1160px; top: 66px; width: 696px; height: 404px; }
+  #rows { position: absolute; left: 16px; right: 16px; top: 40px; }
+  .chk { display: flex; align-items: center; height: 40px; font-size: 18px; white-space: nowrap; }
+  .chk .nm { flex: none; width: 320px; overflow: hidden; color: var(--dimg); }
+  .chk .meter { flex: none; width: 190px; }
+  .chk .st { flex: 1; text-align: right; font-weight: 700; color: #3f9d6a; }
+  .chk.run .nm { color: #eafff2; }
+  .chk.run .st { color: #eafff2; }
+  .chk.ok .nm { color: #c4f5d9; }
+  .chk.ok .st { color: var(--g); }
+  .chk.retry .st, .chk.retry .nm { color: var(--amb); }
+  #sum { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 30px; line-height: 30px; border-top: 1px solid rgba(43, 212, 118, 0.4); font-size: 18px; font-weight: 700; color: var(--dimg); white-space: nowrap; overflow: hidden; }
+  #sum.done { color: var(--g); }
+
+  #logp { left: 1160px; top: 494px; width: 696px; height: 546px; }
+
+  .live .bar .dev { background: var(--g); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="sweep"></div>
+  <div class="bar">
+    <span class="dev" id="dev">PRE-FLIGHT</span>
+    <span class="cell">console<b>tty0</b></span>
+    <span class="cell">uplink<b id="uplink" class="warn">STANDBY</b></span>
+    <span class="cell">pass<b id="pass">01</b></span>
+    <span class="cell">checks<b id="okc">0/8</b></span>
+    <span class="sp"></span>
+    <span class="cell">local<b id="clock">--:--:--</b></span>
+  </div>
+
+  <div id="kicker">// <b id="kick">PRE-FLIGHT SEQUENCE</b> // STAND BY</div>
+  <h1 id="title"><span id="tt"></span><i class="cursor"></i></h1>
+
+  <div id="tlabel"><b id="tl">T-MINUS</b><span id="tsub"></span></div>
+  <div id="digits">--:--</div>
+  <div class="meter" id="prog"><i id="fill"></i><b id="run"></b></div>
+  <div id="reads">
+    <span>go at<b id="rtarget">--:--:--</b></span>
+    <span>on this screen<b id="relapsed">00:00</b></span>
+    <span>state<b id="rstate">COUNTING</b></span>
+  </div>
+
+  <div class="panel" id="tonight"><span class="tab">tonight</span><div id="items"></div></div>
+  <div class="panel" id="life"><span class="tab">idle cells</span><span class="meta" id="rule"></span><canvas id="cells" width="261" height="37"></canvas></div>
+
+  <div class="panel" id="checks"><span class="tab">subsystems</span><span class="meta" id="cmeta"></span><div id="rows"></div><div id="sum"></div></div>
+  <div class="panel" id="logp"><span class="tab">boot log</span><span class="meta" id="lmeta"></span><div class="log" id="log"></div></div>
+</div>
+<script src="scenes.js"></script>
+<script>
+(() => {
+  const S = window.Scenes, qs = S.qs;
+  const $ = (id) => document.getElementById(id);
+  const R = S.rng(qs.get('seed'));
+  S.fit($('stage'));
+
+  const TITLE = (qs.get('title') || 'STARTING SOON').trim().slice(0, 40) || 'STARTING SOON';
+  const LIVE_TITLE = 'GOING LIVE';
+  const urlMins = S.num('mins', 0, 0.05, 1440);
+  const atMatch = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec((qs.get('at') || '').trim());
+  let dockMins = 5;
+
+  const CHECKS = ['uplink handshake', 'encoder warm-up', 'audio noise gate', 'scene graph', 'chat relay', 'frame pacing', 'clock sync',
+    'gpu thermals', 'capture path', 'keyboard firmware', 'editor buffers', 'language servers', 'compiler cache', 'git working tree',
+    'shell history', 'dotfiles integrity', 'package mirrors', 'dns resolver', 'entropy pool', 'coffee pressure', 'rubber duck link',
+    'tab width treaty', 'todo backlog', 'test suite mood', 'linker patience', 'container runtime', 'ssh agent', 'font ligatures',
+    'terminal bell (muted)', 'swap space', 'window tiling', 'microphone gain', 'stream key vault', 'bitrate ladder',
+    'dropped frame audit', 'memory allocator', 'undo history', 'clipboard hygiene', 'tmux sessions', 'man page index'];
+  const VALUES = ['{2-48}ms', '0x{x4}', 'nominal', 'locked', '{91-100}%', 'in sync', 'steady', 'green', 'ready', '{1-9} of {1-9}'];
+  const LINES = [
+    ['ok', 'sched: {40-900} tasks runnable, {2-60} napping'],
+    ['ok', 'mm: reclaimed {120-4000} MiB from browser tabs'],
+    ['ok', 'net0: link up, {300-940} Mb/s, jitter {1-9}.{0-9} ms'],
+    ['ok', 'encoder: warm, holding {4500-6000} kb/s'],
+    ['ok', 'audio: noise gate set at -{28-46} dB'],
+    ['ok', 'chat-relay: listening on {1-3} platforms'],
+    ['ok', 'lsp: indexed {4000-90000} symbols in {1-9}.{0-9}s'],
+    ['ok', 'git: working tree clean, for now'],
+    ['ok', 'coffee: pressure nominal, {1-3} cups in reserve'],
+    ['ok', 'duck: rubber duck handshake complete'],
+    ['ok', 'entropy: pool at {2048-4096} bits, should be enough'],
+    ['ok', 'editor: {3-40} buffers restored, {0-2} saved'],
+    ['ok', 'keymap: caps lock demoted to escape'],
+    ['ok', 'dns: resolved first try, logged as an anomaly'],
+    ['ok', 'fs: {10-99}.{0-9} GiB free, mostly build artifacts'],
+    ['ok', 'gpu: {38-61} C, fans at {20-45}%'],
+    ['ok', 'clock: offset {0-9}.{0-9}{0-9} ms, close enough for live'],
+    ['ok', 'tty0: {180-240}x{50-67} cells, cursor blinking on schedule'],
+    ['ok', 'shell: history loaded, {9000-80000} lines of prior art'],
+    ['ok', 'cache: {60-99}% warm, first build will still be slow'],
+    ['ok', 'compositor: {58-60}.{0-9}{0-9} fps, frame time {14-17}.{0-9} ms'],
+    ['ok', 'ticker: text loaded, scrolling at walking pace'],
+    ['ok', 'ssh-agent: {1-4} keys loaded, none of them leaked'],
+    ['ok', 'tests: {200-3000} passed, {1-9} skipped, 0 discussed'],
+    ['ok', 'linker: found every symbol, suspicious'],
+    ['ok', 'mic: gain {40-70}%, plosives filtered'],
+    ['ok', 'scene-graph: {4-12} sources, all behaving'],
+    ['ok', 'pkg: {0-40} updates held back until after the stream'],
+    ['ok', 'undo: history {200-9000} steps deep'],
+    ['ok', 'tmux: {2-9} sessions attached, {1-30} forgotten'],
+    ['info', 'cron: nothing scheduled for {2-9} hours, good'],
+    ['info', 'kernel: {6-7}.{0-19}.{1-30}, tainted by enthusiasm'],
+    ['info', 'motd: today we write code and read what it does'],
+    ['info', 'uplink: carrier steady, waiting for the operator'],
+    ['info', 'heap: {200-900} MiB in use, {1-40} MiB accounted for'],
+    ['info', 'irq {16-140}: keyboard, {100-900} presses a minute'],
+    ['info', 'net0: {1000-99000} packets in, {1000-99000} out, 0 lost'],
+    ['info', 'cpu{0-15}: governor set to performance'],
+    ['info', 'watchdog: fed'],
+    ['info', 'seed 0x{x4}{x4} accepted'],
+    ['info', 'loading module {parser|lexer|allocator|scheduler|resolver|formatter|linter|debugger} ... {8-400} ms'],
+    ['info', 'mounting /{src|home|var/log|tmp|opt/tools} ... done'],
+    ['info', 'probe {0-9}{0-9}:{0-9}{0-9}.{0-7}: device answered in {1-90} us'],
+    ['info', 'checksum 0x{x4}{x4} matches'],
+    ['info', 'chat: warming up the scrollback'],
+    ['info', 'thermal: desk fan not required yet'],
+    ['info', 'man: {1-9} pages opened in advance, just in case'],
+    ['info', 'stack: depth {3-40}, no overflow planned'],
+    ['info', 'regex: compiled on the {first|second|third} attempt'],
+    ['info', 'make: nothing to be done for all, a first'],
+    ['warn', 'todo: count is {40-900}, above the comfort threshold'],
+    ['warn', 'tabs: {30-200} open in the browser, proceeding anyway'],
+    ['warn', 'vim: {1-4} swap files found, ignored confidently'],
+    ['warn', 'coffee: below {30-50}%, refill advised before go'],
+    ['warn', 'deps: {1-30} packages want attention, not tonight'],
+    ['warn', 'lint: {1-40} style opinions withheld'],
+    ['warn', 'chair: posture check skipped'],
+  ];
+  const LIVE_LINES = [
+    ['ok', 'program output armed'],
+    ['ok', 'all subsystems report ready'],
+    ['info', 'holding here until the operator switches scene'],
+    ['info', 'operator has the conn'],
+    ['info', 'chat: say hello, the operator can see you now'],
+    ['info', 'uplink: frames going out, picture follows'],
+    ['info', 'standing by for scene switch'],
+    ['ok', 'encoder: locked at {5200-6000} kb/s'],
+    ['info', 'T+ clock running'],
+    ['info', 'any second now, operators are like this'],
+    ['ok', 'audio: mic check pending, silence is expected'],
+    ['info', 'last sip of coffee authorised'],
+  ];
+
+  const tt = $('tt'), digits = $('digits'), fill = $('fill');
+  const log = S.log($('log'), 19, R);
+  let nextLine = R.bag(LINES), nextLive = R.bag(LIVE_LINES);
+
+  // Subsystem rows are built once and reused by every pass.
+  const rows = [];
+  for (let i = 0; i < 8; i++) {
+    const row = document.createElement('div');
+    row.className = 'chk';
+    const nm = document.createElement('span'); nm.className = 'nm';
+    const meter = document.createElement('span'); meter.className = 'meter';
+    const bar = document.createElement('i'); meter.append(bar);
+    const st = document.createElement('span'); st.className = 'st';
+    row.append(nm, meter, st);
+    $('rows').append(row);
+    rows.push({ row, nm, bar, st, state: 'pend', p: 0, rate: 0, stall: 0, tries: 0, name: '' });
+  }
+  const setRow = (r, state, text) => { r.state = state; r.row.className = 'chk ' + state; r.st.textContent = text; };
+  const setBar = (r, p) => { r.p = p; r.bar.style.transform = 'scaleX(' + Math.min(1, p).toFixed(3) + ')'; };
+
+  // One run of the scene. Everything here starts again when the scene is switched to.
+  let active = true, live = false, t0 = 0, end = 0, pass = 0, passDone = 0, lineAt = 0, decodeAt = 0, shownDigits = '', lastMark = 0;
+  let nextCheck = R.bag(CHECKS);
+
+  function plan() {
+    if (atMatch) {
+      const d = new Date(t0);
+      d.setHours(Number(atMatch[1]), Number(atMatch[2]), 0, 0);
+      let e = d.getTime();
+      // The nearest such time: a target just past stays past (going live), one far behind means tomorrow.
+      if (e - t0 > 12 * 3600e3) e -= 864e5; else if (e - t0 < -12 * 3600e3) e += 864e5;
+      end = e;
+    } else {
+      end = t0 + (urlMins || dockMins) * 60000;
+    }
+    $('rtarget').textContent = S.clock(end);
+  }
+
+  function newPass() {
+    pass++;
+    passDone = 0;
+    $('pass').textContent = S.pad(pass);
+    $('cmeta').textContent = 'pass ' + S.pad(pass);
+    $('sum').className = '';
+    $('sum').textContent = live ? 'sustain pass ' + S.pad(pass) + ' running' : 'pass ' + S.pad(pass) + ' running';
+    for (const r of rows) {
+      r.name = nextCheck();
+      r.nm.textContent = r.name;
+      r.tries = 0;
+      r.stall = 0;
+      setBar(r, 0);
+      setRow(r, 'pend', 'QUEUED');
+    }
+    $('okc').textContent = '0/8';
+    if (pass > 1) log.add('run', (live ? 'sustain' : 'pre-flight') + ' pass ' + S.pad(pass) + ' started');
+  }
+
+  function stepChecks(now) {
+    if (passDone) { if (now >= passDone) newPass(); return; }
+    const running = rows.filter((r) => r.state === 'run' || r.state === 'retry');
+    if (running.length < 2 && R.f() < 0.3) {
+      const next = rows.find((r) => r.state === 'pend');
+      if (next) { next.rate = 1 / R.int(14, 60); setRow(next, 'run', 'CHECKING'); running.push(next); }
+    }
+    for (const r of running) {
+      if (r.stall > 0) { r.stall--; continue; }
+      if (R.f() < 0.035) r.stall = R.int(3, 14);
+      setBar(r, r.p + r.rate * (0.3 + R.f() * 1.4));
+      if (r.p < 1) continue;
+      if (!r.tries && R.f() < 0.12) {
+        r.tries = 1;
+        setBar(r, 0);
+        setRow(r, 'retry', 'RETRYING');
+        log.add('warn', r.name + ': marginal reading, again');
+      } else {
+        const value = R.fill(R.pick(VALUES));
+        setRow(r, 'ok', 'OK ' + value);
+        log.add('ok', r.name + ': ' + value);
+      }
+    }
+    const ok = rows.filter((r) => r.state === 'ok').length;
+    $('okc').textContent = ok + '/8';
+    if (ok === rows.length) {
+      passDone = now + R.int(5000, 10000);
+      $('sum').className = 'done';
+      $('sum').textContent = 'pass ' + S.pad(pass) + ' complete // 8 of 8 nominal';
+      log.add('go', 'pass ' + S.pad(pass) + ' complete, 8 of 8 nominal');
+    }
+  }
+
+  function setLive(on, now) {
+    live = on;
+    document.documentElement.classList.toggle('live', on);
+    $('dev').textContent = on ? 'GO FOR STREAM' : 'PRE-FLIGHT';
+    $('uplink').textContent = on ? 'LIVE' : 'STANDBY';
+    $('uplink').className = on ? '' : 'warn';
+    $('kick').textContent = on ? 'SEQUENCE COMPLETE' : 'PRE-FLIGHT SEQUENCE';
+    $('tl').textContent = on ? 'T-PLUS' : 'T-MINUS';
+    $('tsub').textContent = on ? 'HOLDING FOR THE OPERATOR' : '';
+    $('rstate').textContent = on ? 'GO' : 'COUNTING';
+    digits.classList.remove('last');
+    fitTitle(on ? LIVE_TITLE : TITLE);
+    S.scramble(tt, on ? LIVE_TITLE : TITLE, R);
+    decodeAt = now + R.int(50000, 110000);
+    if (on) {
+      log.add('go', 'T-0. go for stream');
+      log.add('ok', 'countdown complete, handing over to the operator');
+    }
+  }
+  function fitTitle(text) {
+    $('title').style.fontSize = Math.min(128, Math.floor(1056 / (0.6 * (text.length + 0.6)))) + 'px';
+  }
+
+  function reset() {
+    const now = Date.now();
+    t0 = now;
+    plan();
+    pass = 0;
+    lastMark = 0;
+    shownDigits = '';
+    nextCheck = R.bag(CHECKS);
+    log.clear();
+    log.add('info', 'console tty0 attached');
+    log.add('run', 'pre-flight sequence started, go at ' + S.clock(end));
+    live = false;
+    setLive(now >= end, now);
+    newPass();
+    lineAt = now + 600;
+    tick();
+  }
+
+  // Lines for moments in the countdown, each said once per run.
+  const MARKS = [[300, 'T-5 minutes'], [120, 'T-2 minutes'], [60, 'T-60 seconds, final checks'], [30, 'T-30 seconds'], [10, 'T-10, counting']];
+
+  function tick() {
+    if (!active) return;
+    const now = Date.now();
+    $('clock').textContent = S.clock(now);
+    $('relapsed').textContent = S.mmss((now - t0) / 1000);
+    if ((now >= end) !== live) setLive(now >= end, now);
+
+    let text;
+    if (live) {
+      text = '+' + S.mmss((now - end) / 1000);
+      fill.style.transform = 'scaleX(1)';
+    } else {
+      const left = Math.ceil((end - now) / 1000);
+      text = S.mmss(left);
+      digits.classList.toggle('last', left <= 10);
+      fill.style.transform = 'scaleX(' + Math.min(1, (now + 1000 - t0) / (end - t0)).toFixed(4) + ')';
+      for (const [at, say] of MARKS) {
+        if (left <= at && (!lastMark || lastMark > at) && (end - t0) / 1000 > at + 5) { lastMark = at; log.add('go', say); }
+      }
+    }
+    if (text !== shownDigits) {
+      shownDigits = text;
+      digits.textContent = text;
+      digits.style.fontSize = text.length > 6 ? Math.floor(1060 / (0.6 * text.length)) + 'px' : '';
+    }
+
+    stepChecks(now);
+
+    // Log lines come in bursts with pauses between them, the way a boot does.
+    let burst = 0;
+    while (now >= lineAt && burst < 3) {
+      const [kind, line] = live && R.f() < 0.4 ? nextLive() : nextLine();
+      log.add(kind, R.fill(line));
+      lineAt = now + (R.f() < 0.62 ? R.int(120, 700) : R.int(1200, 4200));
+      burst++;
+    }
+    if (now >= decodeAt) {
+      S.scramble(tt, live ? LIVE_TITLE : TITLE, R);
+      decodeAt = now + R.int(50000, 110000);
+    }
+  }
+  setInterval(tick, 200);
+
+  // The "tonight" lines are the first ticker items. "next: something" shows next as a tag.
+  let shownItems = null;
+  function tonight(items) {
+    const key = JSON.stringify(items.slice(0, 4));
+    if (key === shownItems) return;
+    shownItems = key;
+    const box = $('items');
+    box.textContent = '';
+    const el = (cls, text) => { const n = document.createElement('span'); n.className = cls; n.textContent = text; return n; };
+    const list = items.slice(0, 4);
+    box.className = list.length <= 2 ? 'few' : '';
+    if (!list.length) {
+      const it = document.createElement('div');
+      it.className = 'it none';
+      it.append(el('no', '--'), el('tx', 'agenda not filed yet, improvising'));
+      box.append(it);
+      return;
+    }
+    list.forEach((text, i) => {
+      const m = /^([A-Za-z][A-Za-z0-9 ]{1,9}):\s+(\S.*)$/.exec(text);
+      const it = document.createElement('div');
+      it.className = 'it';
+      it.append(el('no', S.pad(i + 1)));
+      if (m) it.append(el('tag', m[1]));
+      it.append(el('tx', m ? m[2] : text));
+      box.append(it);
+    });
+  }
+  tonight([]);
+  const readTicker = async () => {
+    try {
+      const r = await fetch('/ticker', { cache: 'no-store' });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (Array.isArray(data.items)) tonight(data.items.filter((x) => typeof x === 'string'));
+    } catch (err) { /* server away, keep what is showing */ }
+  };
+  readTicker();
+  setInterval(readTicker, 10000);
+
+  // Idle cells: a one-dimensional cellular automaton, one new row at a time, that changes rule now and then.
+  const RULES = [30, 110, 90, 150, 54, 60, 73, 105, 122, 126, 22, 45, 182, 18, 146, 57, 62, 75, 86, 89, 101, 102, 124, 135, 137, 149, 169, 193, 225];
+  const cv = $('cells'), cx = cv.getContext('2d', { alpha: false });
+  const W = cv.width, H = cv.height;
+  let cells = new Uint8Array(W), spare = new Uint8Array(W), rule = 110, gen = 0, ruleLeft = 0;
+  const seedCells = () => { const dense = R.f() < 0.5; for (let i = 0; i < W; i++) cells[i] = dense ? (R.f() < 0.5 ? 1 : 0) : 0; if (!dense) cells[R.int(20, W - 20)] = 1; };
+  function clearCells() {
+    cx.fillStyle = '#020805';
+    cx.fillRect(0, 0, W, H);
+    seedCells();
+    gen = 0;
+    ruleLeft = 0;
+  }
+  function stepCells() {
+    if (ruleLeft-- <= 0) { rule = R.pick(RULES); ruleLeft = R.int(50, 130); }
+    let alive = 0;
+    for (let i = 0; i < W; i++) {
+      const v = (rule >> ((cells[(i + W - 1) % W] << 2) | (cells[i] << 1) | cells[(i + 1) % W])) & 1;
+      spare[i] = v;
+      alive += v;
+    }
+    [cells, spare] = [spare, cells];
+    if (alive < 4 || alive > W - 4) seedCells();
+    cx.drawImage(cv, 0, -1);
+    cx.fillStyle = '#020805';
+    cx.fillRect(0, H - 1, W, 1);
+    cx.fillStyle = '#1fa862';
+    for (let i = 0; i < W; i++) if (cells[i]) cx.fillRect(i, H - 1, 1, 1);
+    gen++;
+    if (gen % 5 === 0) $('rule').textContent = 'rule ' + rule + ' // gen ' + S.pad(gen, 6);
+  }
+  setInterval(() => { if (active) stepCells(); }, 100);
+
+  S.lifecycle(() => { active = true; clearCells(); reset(); }, () => { active = false; });
+  S.watch((state, restarted) => {
+    const changed = state.mins !== dockMins;
+    dockMins = state.mins;
+    if (restarted) reset();
+    else if (changed && !atMatch && !urlMins) plan();
+  });
+})();
+</script>
+</body>
+</html>

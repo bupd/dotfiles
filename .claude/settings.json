@@ -2,7 +2,13 @@
   "env": {
     "SHELL": "/usr/bin/zsh"
   },
-  "model": "sonnet",
+  "permissions": {
+    "allow": [
+      "ListAgents",
+      "SendMessage"
+    ]
+  },
+  "model": "fable",
   "hooks": {
     "SessionStart": [
       {
@@ -42,9 +48,11 @@
     "mode": "hold"
   },
   "skipDangerousModePermissionPrompt": true,
+  "skipWorkflowUsageWarning": true,
   "theme": "dark",
   "verbose": false,
   "switchModelsOnFlag": false,
   "remoteControlAtStartup": true,
+  "crossSessionInbound": "accept",
   "voiceEnabled": true
 }

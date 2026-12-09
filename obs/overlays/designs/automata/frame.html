@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>automata frame</title>
+<!-- Transparent 1920x1080 page. Draws a frame just outside each rectangle, the inside stays clear.
+     One rectangle:  ?x=40&y=40&w=1536&h=864&r=16&label=screen
+     Several:        ?rects=40,40,1536,864,16,screen;1616,640,264,264,16,cam
+     Fit mode:       ?fit=1 frames one rectangle taken from the page size, the viewport inset by pad (default 40)
+                     on every side. Set the OBS browser source Width and Height to size it. x, y, w, h are ignored,
+                     r and label still apply, and the frame is redrawn when the page is resized.
+     An 8px pixel border with marching two-colour segments, stair-stepped corners that cover the rounded corner
+     of the source underneath, a hard pixel shadow and a label chip. Only transform and opacity animate. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../../fonts/JetBrainsMonoNerdFontMono-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  .f { position: absolute; pointer-events: none; --a: #fff3d6; --b: #ff5fa2; --d: #0c0618; font-family: "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace; }
+  .m { position: absolute; overflow: hidden; background: var(--a); }
+  .m > i { position: absolute; will-change: transform; animation: 0.9s steps(4) infinite; }
+  .m.t, .m.b { left: 0; right: 0; height: 8px; } .m.t { top: -8px; } .m.b { bottom: -8px; }
+  .m.l, .m.r { top: 0; bottom: 0; width: 8px; } .m.l { left: -8px; } .m.r { right: -8px; }
+  .m.t > i, .m.b > i { inset: 0 -32px; background: repeating-linear-gradient(90deg, var(--b) 0 16px, transparent 16px 32px); }
+  .m.l > i, .m.r > i { inset: -32px 0; background: repeating-linear-gradient(0deg, var(--b) 0 16px, transparent 16px 32px); }
+  .m.t > i { animation-name: mr; } .m.b > i { animation-name: ml; } .m.r > i { animation-name: md; } .m.l > i { animation-name: mu; }
+  @keyframes mr { to { transform: translateX(32px); } }  @keyframes ml { to { transform: translateX(-32px); } }
+  @keyframes md { to { transform: translateY(32px); } }  @keyframes mu { to { transform: translateY(-32px); } }
+  .sh { position: absolute; background: var(--d); }
+  .sh.r { right: -16px; top: 8px; bottom: -8px; width: 8px; } .sh.b { bottom: -16px; left: 8px; right: -16px; height: 8px; }
+  .px { position: absolute; width: 8px; height: 8px; background: var(--a); }
+  .px.q { width: 4px; height: 4px; }
+  .tab { position: absolute; left: 24px; top: -8px; transform: translateY(-100%); height: 24px; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+         font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; color: #170d2b; background: var(--a);
+         box-shadow: 8px 0 0 var(--d); }
+  .tab i { width: 8px; height: 8px; background: var(--b); animation: hop 0.9s steps(1) infinite; }
+  .tab i + i { animation-delay: -0.3s; background: #ffd23f; } .tab i + i + i { animation-delay: -0.6s; background: #5fd4ff; }
+  @keyframes hop { 50% { transform: translateY(-5px); } }
+</style>
+</head>
+<body>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const fit = q.get('fit') === '1';
+  // fit mode: one rectangle, the viewport inset by pad on every side, so all the drawing outside it stays on the page
+  function fitRect() {
+    const p = Number(q.get('pad') ?? 40), pad = Number.isFinite(p) && p >= 0 ? Math.round(p) : 40;
+    const w = Math.max(2, innerWidth - 2 * pad), h = Math.max(2, innerHeight - 2 * pad);
+    const r = Math.max(0, Math.min(Number(q.get('r') ?? 16) || 0, Math.floor(Math.min(w, h) / 2) - 1));
+    return [pad, pad, w, h, r, q.get('label') ?? ''];
+  }
+  const one = [q.get('x') ?? 40, q.get('y') ?? 40, q.get('w') ?? 1536, q.get('h') ?? 864, q.get('r') ?? 16, q.get('label') ?? ''];
+  function draw() {
+  for (const old of document.querySelectorAll('.f')) { old.getAnimations({ subtree: true }).forEach((an) => an.cancel()); old.remove(); }
+  const rects = fit ? [fitRect()] : (q.get('rects') ? q.get('rects').split(';').map((s) => s.split(',')) : [one]);
+  rects.forEach((a) => {
+    const [x, y, w, h] = a.slice(0, 4).map(Number), r = Number(a[4] ?? 16), label = a[5] || '';
+    const f = document.createElement('div');
+    f.className = 'f';
+    f.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    let html = '<i class="sh r"></i><i class="sh b"></i>' + ['t', 'r', 'b', 'l'].map((s) => `<div class="m ${s}"><i></i></div>`).join('');
+    // fill every 8px cell of each corner that lies outside the rounded corner of the source
+    const n = Math.ceil(r / 8), cornerAt = html.length;
+    for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) {
+      if (Math.hypot(r - (cx * 8 + 4), r - (cy * 8 + 4)) <= r - 3) continue;
+      const X = cx * 8, Y = cy * 8;
+      html += `<i class="px" style="left:${X}px;top:${Y}px"></i><i class="px" style="right:${X}px;top:${Y}px"></i>` +
+              `<i class="px" style="left:${X}px;bottom:${Y}px"></i><i class="px" style="right:${X}px;bottom:${Y}px"></i>`;
+    }
+    // fit mode keeps the inside of the rounded rectangle clear: redo the corner in 4px cells, filling only
+    // cells that lie wholly outside the curve, and close the outer corner with a 4px step
+    if (fit) {
+      html = html.slice(0, cornerAt);
+      const k = Math.ceil(r / 4), cell = (X, Y) => { html += `<i class="px q" style="left:${X}px;top:${Y}px"></i><i class="px q" style="right:${X}px;top:${Y}px"></i>` +
+        `<i class="px q" style="left:${X}px;bottom:${Y}px"></i><i class="px q" style="right:${X}px;bottom:${Y}px"></i>`; };
+      cell(-4, -4); cell(-8, -4); cell(-4, -8);
+      for (let cy = 0; cy < k; cy++) for (let cx = 0; cx < k; cx++)
+        if (Math.hypot(Math.max(0, r - (cx + 1) * 4), Math.max(0, r - (cy + 1) * 4)) >= r) cell(cx * 4, cy * 4);
+    }
+    if (label) html += `<div class="tab">${label}<i></i><i></i><i></i></div>`;
+    f.innerHTML = html;
+    document.body.appendChild(f);
+  });
+  }
+  draw();
+  // fit mode follows the page size: drop the frame and draw it again at the new size, nothing is scaled
+  if (fit) { let raf = 0; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticker</title>
+<!-- Control panel for ticker.html, meant for an OBS custom browser dock.
+     Reads the current text from GET /ticker and saves with POST /ticker, which writes ticker.txt.
+     The Scenes section below it sets what starting.html and signal.html read from GET /scenes:
+     the countdown minutes, a restart of the countdown, and the note on the signal cut screen. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("fonts/JetBrainsMonoNerdFontMono-Regular.ttf") format("truetype"); font-weight: 400; }
+  @font-face { font-family: "OverlayMono"; src: url("fonts/JetBrainsMonoNerdFontMono-Bold.ttf") format("truetype"); font-weight: 700; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #14161b; color: #d7dae2; font: 13px/1.35 "OverlayMono", "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+  body { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-width: 0; }
+  textarea { flex: 1; min-height: 70px; width: 100%; resize: none; padding: 8px; border: 1px solid #343846; border-radius: 6px;
+             background: #0c0d11; color: #eef0f5; font: inherit; font-size: 14px; line-height: 1.5; white-space: pre; overflow: auto; outline: none; }
+  textarea:focus { border-color: #3dff8f; }
+  textarea::placeholder { color: #5b6070; }
+  .row { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  button { flex: none; padding: 6px 12px; border: 1px solid #343846; border-radius: 6px; background: #22252e; color: #d7dae2; font: inherit; font-weight: 700; cursor: pointer; }
+  button:hover { background: #2b2f3a; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #3dff8f; outline-offset: 1px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #apply { background: #1f6f43; border-color: #2bd476; color: #f2fff7; }
+  #apply:hover { background: #258350; }
+  #state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: #8a90a2; }
+  #state.ok { color: #3dff8f; }
+  #state.dirty { color: #ffcf5c; }
+  #state.bad { color: #ff5c6c; }
+  label { flex: none; color: #8a90a2; }
+  input[type="range"] { flex: 1; min-width: 40px; accent-color: #3dff8f; }
+  #speedv { flex: none; width: 4ch; text-align: right; color: #d7dae2; }
+  #count { flex: none; color: #5b6070; }
+  #count.bad { color: #ff5c6c; }
+  .sect { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid #343846; }
+  .sect b { flex: none; color: #d7dae2; }
+  #sstate { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: #8a90a2; }
+  #sstate.ok { color: #3dff8f; }
+  #sstate.dirty { color: #ffcf5c; }
+  #sstate.bad { color: #ff5c6c; }
+  .wrap { flex-wrap: wrap; }
+  input[type="number"], input[type="text"] { padding: 6px 8px; border: 1px solid #343846; border-radius: 6px; background: #0c0d11; color: #eef0f5; font: inherit; outline: none; }
+  input[type="number"]:focus, input[type="text"]:focus { border-color: #3dff8f; }
+  input[type="text"]::placeholder { color: #5b6070; }
+  #mins { flex: none; width: 7ch; }
+  #note { flex: 1; min-width: 12ch; }
+</style>
+</head>
+<body>
+<textarea id="text" spellcheck="false" placeholder="one item per line&#10;next: a line like this gets a tag" aria-label="Ticker text, one item per line"></textarea>
+<div class="row">
+  <label for="speed">speed</label>
+  <input id="speed" type="range" min="20" max="200" step="5" value="70">
+  <span id="speedv">70</span>
+  <span id="count">0/2000</span>
+</div>
+<div class="row">
+  <button id="apply" title="Ctrl+Enter">Apply</button>
+  <button id="clear" title="Empty the ticker and hide it">Clear</button>
+  <span id="state" role="status">loading</span>
+</div>
+<div class="sect"><b>Scenes</b><span id="sstate" role="status">loading</span></div>
+<div class="row wrap">
+  <label for="mins">starting soon</label>
+  <input id="mins" type="number" min="1" max="600" step="1" value="5" inputmode="decimal" aria-label="Countdown minutes">
+  <label for="mins">min</label>
+  <button id="restart" title="Start the starting soon countdown again from these minutes">Restart countdown</button>
+</div>
+<div class="row wrap">
+  <input id="note" type="text" maxlength="140" spellcheck="false" placeholder="note on the signal cut screen" aria-label="Note shown on the signal cut screen">
+  <button id="noteset" title="Enter">Set note</button>
+  <button id="noteclear" title="Remove the note from the signal cut screen">Clear</button>
+</div>
+<script>
+(() => {
+  const LIMIT = 2000;
+  const $ = (id) => document.getElementById(id);
+  const text = $('text'), speed = $('speed'), speedv = $('speedv'), state = $('state'), count = $('count');
+  const items = () => text.value.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
+  const say = (cls, msg) => { state.className = cls; state.textContent = msg; };
+  const clock = () => new Date().toTimeString().slice(0, 8);
+  let saved = '';   // what the server holds, as a comparable string
+  const snapshot = () => JSON.stringify([items(), Number(speed.value)]);
+
+  function refresh() {
+    const n = items().reduce((sum, s) => sum + s.length, 0);
+    count.textContent = n + '/' + LIMIT;
+    count.className = n > LIMIT ? 'bad' : '';
+    speedv.textContent = speed.value;
+    $('apply').disabled = n > LIMIT;
+    if (saved && snapshot() !== saved) say('dirty', 'not saved yet');
+  }
+  function show(data) {
+    text.value = data.items.join('\n');
+    if (data.speed) speed.value = data.speed;
+    saved = snapshot();
+    refresh();
+  }
+
+  async function save(list) {
+    say('', 'saving');
+    try {
+      const r = await fetch('/ticker', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: list, speed: Number(speed.value) }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'error ' + r.status);
+      show(data);
+      say('ok', (data.items.length ? 'saved ' : 'cleared, ticker hidden ') + clock());
+    } catch (err) {
+      say('bad', String(err.message || err).includes('fetch') ? 'not saved: server unreachable' : 'not saved: ' + err.message);
+    }
+  }
+
+  $('apply').addEventListener('click', () => save(items()));
+  $('clear').addEventListener('click', () => { text.value = ''; save([]); text.focus(); });
+  text.addEventListener('input', refresh);
+  text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$('apply').disabled) save(items()); } });
+  speed.addEventListener('input', refresh);
+  // Letting go of the slider saves the speed together with whatever text is in the box.
+  speed.addEventListener('change', () => { if (!$('apply').disabled) save(items()); });
+
+  (async () => {
+    try {
+      const r = await fetch('/ticker', { cache: 'no-store' });
+      if (!r.ok) throw new Error('error ' + r.status);
+      show(await r.json());
+      say('', 'on air now');
+    } catch (err) {
+      saved = snapshot();
+      say('bad', 'could not load the current text');
+    }
+  })();
+
+  // Scenes: what starting.html and signal.html read from /scenes.
+  const mins = $('mins'), note = $('note'), sstate = $('sstate');
+  const ssay = (cls, msg) => { sstate.className = cls; sstate.textContent = msg; };
+  let held = null;   // what the server holds
+  const minsOk = () => { const n = Number(mins.value); return mins.value.trim() !== '' && Number.isFinite(n) && n >= 0.1 && n <= 600; };
+  function sshow(data) {
+    held = data;
+    if (document.activeElement !== mins) mins.value = data.mins;
+    if (document.activeElement !== note || note.value.trim() === data.note) note.value = data.note;
+  }
+  function srefresh() {
+    $('restart').disabled = !minsOk();
+    if (!held) return;
+    if (!minsOk()) ssay('bad', 'minutes: 0.1 to 600');
+    else if (note.value.trim() !== held.note) ssay('dirty', 'note not set yet');
+    else if (Number(mins.value) !== held.mins) ssay('dirty', 'minutes not saved yet');
+  }
+  async function ssave(body, done) {
+    ssay('', 'saving');
+    try {
+      const r = await fetch('/scenes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'error ' + r.status);
+      sshow(data);
+      ssay('ok', done(data) + ' ' + clock());
+      srefresh();
+    } catch (err) {
+      ssay('bad', String(err.message || err).includes('fetch') ? 'not saved: server unreachable' : 'not saved: ' + err.message);
+    }
+  }
+  const setNote = () => ssave({ note: note.value.trim() }, (d) => (d.note ? 'note on screen' : 'note cleared'));
+  $('restart').addEventListener('click', () => { if (minsOk()) ssave({ mins: Number(mins.value), restart: true }, (d) => 'countdown restarted, ' + d.mins + ' min'); });
+  mins.addEventListener('input', srefresh);
+  mins.addEventListener('change', () => { if (minsOk() && held && Number(mins.value) !== held.mins) ssave({ mins: Number(mins.value) }, (d) => d.mins + ' min saved'); });
+  mins.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('restart').click(); } });
+  note.addEventListener('input', srefresh);
+  note.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setNote(); } });
+  $('noteset').addEventListener('click', setNote);
+  $('noteclear').addEventListener('click', () => { note.value = ''; setNote(); note.focus(); });
+
+  (async () => {
+    try {
+      const r = await fetch('/scenes', { cache: 'no-store' });
+      if (!r.ok) throw new Error('error ' + r.status);
+      sshow(await r.json());
+      ssay('', held.note ? 'note is set' : 'no note');
+      srefresh();
+    } catch (err) {
+      ssay('bad', 'could not load scene settings');
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>phosphor frame</title>
+<!-- Transparent 1920x1080 page. Draws a frame just outside each rectangle, the inside stays clear.
+     One rectangle:  ?x=12&y=33&w=1896&h=1014&r=14&label=screen
+     Several:        ?rects=12,33,1896,1014,14,screen;1460,789,416,234,14,cam
+     Fit mode:       ?fit=1 frames one rectangle taken from the page size, the viewport inset by pad (default 40)
+                     on every side. Set the OBS browser source Width and Height to size it. x, y, w, h are ignored,
+                     r and label still apply, and the frame is redrawn when the page is resized.
+     A thin green line with two lights running round it, corner brackets and a label tab. Only transform and opacity animate. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../../fonts/JetBrainsMonoNerdFontMono-Bold.ttf") format("truetype"); font-weight: 700; font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  .f { position: absolute; pointer-events: none; font-family: "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace; }
+  .line { position: absolute; inset: -2px; border: 2px solid rgba(61, 255, 143, 0.34); border-radius: var(--ro); }
+  .run { position: absolute; overflow: hidden; }
+  .run i { position: absolute; will-change: transform; }
+  .run.t i { background: linear-gradient(90deg, transparent, var(--c) 85%, #f0fff6); }
+  .run.b i { background: linear-gradient(270deg, transparent, var(--c) 85%, #f0fff6); }
+  .run.r i { background: linear-gradient(180deg, transparent, var(--c) 85%, #f0fff6); }
+  .run.l i { background: linear-gradient(0deg, transparent, var(--c) 85%, #f0fff6); }
+  .run .c0 { --c: #3dff8f; } .run .c1 { --c: #29f0ff; }
+  .c { position: absolute; width: 26px; height: 26px; border: 0 solid #3dff8f; animation: pulse 3.2s ease-in-out infinite; }
+  .c.tl { left: -9px; top: -9px; border-width: 3px 0 0 3px; }
+  .c.tr { right: -9px; top: -9px; border-width: 3px 3px 0 0; animation-delay: -0.8s; }
+  .c.br { right: -9px; bottom: -9px; border-width: 0 3px 3px 0; animation-delay: -1.6s; }
+  .c.bl { left: -9px; bottom: -9px; border-width: 0 0 3px 3px; animation-delay: -2.4s; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .tab { position: absolute; left: 30px; bottom: 100%; margin-bottom: 5px; height: 22px; padding: 0 9px; display: flex; align-items: center; gap: 7px;
+         font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; color: #3dff8f;
+         background: rgba(6, 11, 9, 0.92); border: 1px solid rgba(61, 255, 143, 0.45); border-radius: 5px; }
+  .tab u { text-decoration: none; color: #6f9a82; }
+  .tab b { width: 7px; height: 13px; background: #3dff8f; animation: blink 1.15s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<script>
+(() => {
+  // A light that runs round the rectangle: one clipped strip per straight edge, each with a short gradient that
+  // slides through during its share of the lap. Runs on the compositor, nothing is repainted.
+  function runners(f, w, h, r, t, lap, len, phases) {
+    const lw = w - 2 * r, lh = h - 2 * r, P = 2 * (lw + lh);
+    const edges = [['t', lw, 0, 'X', 1], ['r', lh, lw, 'Y', 1], ['b', lw, lw + lh, 'X', -1], ['l', lh, 2 * lw + lh, 'Y', -1]];
+    for (const [side, size, start, axis, dir] of edges) {
+      const s = document.createElement('div');
+      s.className = 'run ' + side;
+      const horiz = axis === 'X';
+      s.style.cssText = horiz ? `left:${r}px;width:${lw}px;height:${t}px;${side === 't' ? 'top' : 'bottom'}:${-t}px`
+                              : `top:${r}px;height:${lh}px;width:${t}px;${side === 'r' ? 'right' : 'left'}:${-t}px`;
+      const L = Math.min(len, size);
+      phases.forEach((ph, n) => {
+        const c = document.createElement('i');
+        c.className = 'c' + n;
+        c.style.cssText = (horiz ? `width:${L}px;height:100%;top:0;${dir > 0 ? 'left' : 'right'}:0` : `height:${L}px;width:100%;left:0;${dir > 0 ? 'top' : 'bottom'}:0`);
+        const from = `translate${axis}(${-dir * L}px)`, to = `translate${axis}(${dir * size}px)`;
+        c.animate([{ transform: from }, { transform: to, offset: Math.min(1, (size + L) / P) }, { transform: to }],
+          { duration: lap * 1000, iterations: Infinity, delay: (((start / P + ph) % 1) - 1) * lap * 1000 });
+        s.appendChild(c);
+      });
+      f.appendChild(s);
+    }
+  }
+
+  const q = new URLSearchParams(location.search);
+  const fit = q.get('fit') === '1';
+  // fit mode: one rectangle, the viewport inset by pad on every side, so all the drawing outside it stays on the page
+  function fitRect() {
+    const p = Number(q.get('pad') ?? 40), pad = Number.isFinite(p) && p >= 0 ? Math.round(p) : 40;
+    const w = Math.max(2, innerWidth - 2 * pad), h = Math.max(2, innerHeight - 2 * pad);
+    const r = Math.max(0, Math.min(Number(q.get('r') ?? 14) || 0, Math.floor(Math.min(w, h) / 2) - 1));
+    return [pad, pad, w, h, r, q.get('label') ?? ''];
+  }
+  const one = [q.get('x') ?? 12, q.get('y') ?? 33, q.get('w') ?? 1896, q.get('h') ?? 1014, q.get('r') ?? 14, q.get('label') ?? ''];
+  function draw() {
+  for (const old of document.querySelectorAll('.f')) { old.getAnimations({ subtree: true }).forEach((an) => an.cancel()); old.remove(); }
+  const rects = fit ? [fitRect()] : (q.get('rects') ? q.get('rects').split(';').map((s) => s.split(',')) : [one]);
+  rects.forEach((a, i) => {
+    const [x, y, w, h] = a.slice(0, 4).map(Number), r = Number(a[4] ?? 14), label = a[5] || '';
+    const f = document.createElement('div');
+    f.className = 'f';
+    f.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;--ro:${r + 2}px`;
+    f.innerHTML = `<div class="line"></div><i class="c tl"></i><i class="c tr"></i><i class="c br"></i><i class="c bl"></i>` +
+      (label ? `<div class="tab"><u>$</u>${label}<b></b></div>` : '');
+    runners(f, w, h, r, 2, 9, 340, [0, 0.5]);
+    document.body.appendChild(f);
+  });
+  }
+  draw();
+  // fit mode follows the page size: drop the frame and draw it again at the new size, nothing is scaled
+  if (fit) { let raf = 0; addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }); }
+})();
+</script>
+</body>
+</html>

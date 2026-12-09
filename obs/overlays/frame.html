@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>frame overlay</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  /* Transparent 1920x1080 page that draws an animated rounded frame around one or more rectangles.
+   * The frame sits outside each rectangle, so the inside stays fully transparent.
+   *
+   * One rectangle:   ?x=12&y=33&w=1896&h=1014&r=14&label=screen
+   * Several:         ?rects=12,33,1896,1014,14,screen;1400,700,480,270,14,cam
+   * Shared options:  t (border thickness, default 3), speed (seconds per lap, default 8),
+   *                  glow=0 (no outer glow), tab (tl, tr, bl, br; default tl),
+   *                  c1, c2 (the two light colours as hex without #), bg=1 (preview backdrop).
+   *
+   * The moving light is a small conic gradient, scaled up and rotated behind a ring-shaped mask.
+   * Only transform and opacity animate. */
+  .frame { position: absolute; pointer-events: none; }
+
+  .glow {
+    position: absolute; inset: 0;
+    border-radius: var(--ro);
+    box-shadow: 0 0 9px 1px rgba(var(--c1), 0.38), 0 0 3px rgba(var(--c2), 0.35);
+    will-change: opacity;
+    animation: breathe 4.5s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+
+  .ring {
+    position: absolute; inset: 0;
+    border-radius: var(--ro);
+    padding: var(--t);
+    overflow: hidden;
+    background: rgba(var(--c1), 0.30);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .beam {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: var(--d); height: var(--d);
+    margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+    background: conic-gradient(from 0deg,
+      rgba(var(--c1), 0) 0deg, rgba(var(--c1), 0) 95deg,
+      rgba(var(--c1), 1) 172deg, #f2fff7 180deg, rgba(var(--c1), 0) 182deg,
+      rgba(var(--c2), 0) 275deg,
+      rgba(var(--c2), 1) 352deg, #f2ffff 360deg);
+    will-change: transform;
+    animation: lap var(--lap) linear infinite;
+  }
+  @keyframes lap {
+    from { transform: scale(var(--k)) rotate(0deg); }
+    to   { transform: scale(var(--k)) rotate(360deg); }
+  }
+
+  .tab {
+    position: absolute;
+    display: flex; align-items: center; gap: 7px;
+    height: 22px;
+    padding: 0 10px 0 9px;
+    font-size: 13px; font-weight: 700; line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    color: rgb(var(--c1));
+    background: rgba(var(--bg), 0.94);
+    border: 1px solid rgba(var(--c1), 0.5);
+    border-radius: 7px 7px 0 0;
+    text-shadow: 0 0 8px rgba(var(--c1), 0.5);
+  }
+  .tab.tl, .tab.tr { bottom: calc(100% - 1px); border-bottom: 0; }
+  .tab.bl, .tab.br { top: calc(100% - 1px); border-top: 0; border-radius: 0 0 7px 7px; }
+  .tab.tl, .tab.bl { left: calc(var(--ro) + 8px); }
+  .tab.tr, .tab.br { right: calc(var(--ro) + 8px); }
+  .tab .ps { color: rgb(var(--c2)); }
+  .tab .cur {
+    width: 7px; height: 13px;
+    background: rgb(var(--c1));
+    opacity: 0.7;
+    animation: blink 1.15s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<script>
+(() => {
+  'use strict';
+  const qs = new URLSearchParams(location.search);
+  const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+
+  const hex = (v, d) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(v || '');
+    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(', ') : d;
+  };
+  const root = document.documentElement;
+  root.style.setProperty('--c1', hex(qs.get('c1'), '61, 255, 143'));   // --green
+  root.style.setProperty('--c2', hex(qs.get('c2'), '41, 240, 255'));   // --cyan
+
+  if (qs.get('bg')) {
+    root.style.background = qs.get('bg') === '1' ? 'linear-gradient(135deg,#1d2b53 0%,#3a2a4f 45%,#7e5a3c 100%)' : qs.get('bg');
+  }
+
+  const t = Math.max(1, num(qs.get('t'), 3));
+  const lap = Math.max(0.5, num(qs.get('speed'), 8));
+  const glow = qs.get('glow') !== '0';
+  const tabPos = ['tl', 'tr', 'bl', 'br'].includes(qs.get('tab')) ? qs.get('tab') : 'tl';
+
+  const rects = [];
+  const xs = qs.getAll('x'), ys = qs.getAll('y'), ws = qs.getAll('w'), hs = qs.getAll('h'), rs = qs.getAll('r'), ls = qs.getAll('label');
+  for (let i = 0; i < Math.min(xs.length, ys.length, ws.length, hs.length); i++) {
+    rects.push({ x: num(xs[i], 0), y: num(ys[i], 0), w: num(ws[i], 0), h: num(hs[i], 0), r: num(rs[i], 14), label: ls[i] || '' });
+  }
+  for (const part of (qs.get('rects') || '').split(';')) {
+    if (!part.trim()) continue;
+    const f = part.split(',');
+    rects.push({ x: num(f[0], 0), y: num(f[1], 0), w: num(f[2], 0), h: num(f[3], 0), r: num(f[4], 14), label: f.slice(5).join(',').trim() });
+  }
+
+  const el = (cls, text) => {
+    const n = document.createElement(text == null ? 'div' : 'span');
+    n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  // The gradient is painted small and scaled up: it is smooth, so nothing is lost and the layer stays tiny.
+  const K = 8;
+
+  rects.forEach((rc, i) => {
+    if (!(rc.w > 0 && rc.h > 0)) return;
+    const W = rc.w + 2 * t, H = rc.h + 2 * t;
+    const frame = el('frame');
+    frame.style.left = (rc.x - t) + 'px';
+    frame.style.top = (rc.y - t) + 'px';
+    frame.style.width = W + 'px';
+    frame.style.height = H + 'px';
+    frame.style.setProperty('--t', t + 'px');
+    frame.style.setProperty('--ro', (Math.max(0, rc.r) + t) + 'px');
+    frame.style.setProperty('--d', Math.ceil(Math.hypot(W, H) / K + 2) + 'px');
+    frame.style.setProperty('--k', K);
+    frame.style.setProperty('--lap', lap + 's');
+
+    if (glow) frame.append(el('glow'));
+    const ring = el('ring');
+    const beam = el('beam');
+    // start each frame at a different point of the lap so several frames do not move in step
+    beam.style.animationDelay = (-(i * 0.37 % 1) * lap).toFixed(2) + 's';
+    ring.append(beam);
+    frame.append(ring);
+
+    if (rc.label) {
+      const tab = el('tab ' + tabPos);
+      tab.append(el('ps', '~/'), el('txt', rc.label), el('cur', ''));
+      tab.firstChild.after(document.createTextNode(''));
+      frame.append(tab);
+    }
+    document.body.append(frame);
+  });
+})();
+</script>
+</body>
+</html>

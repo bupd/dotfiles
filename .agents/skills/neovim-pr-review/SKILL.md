@@ -36,7 +36,7 @@ Git signs, file explorers, and `git status` integrations should now show the PR'
 To get the entire PR as a raw patch:
 
 ```bash
-gh pr diff 109 -R container-registry/8gcr --patch > pr-109.patch
+gh pr diff 109 -R container-registry/8gcr-ee --patch > pr-109.patch
 ```
 
 For public repositories, appending `.patch` or `.diff` to the PR URL also works:

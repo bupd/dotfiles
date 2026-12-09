@@ -1,0 +1,47 @@
+{
+  "partner_block": 1796808879,
+  "profiles": [
+    {
+      "name": "Untitled",
+      "video_encoder_description0": "1920x1080 60fps 6000Kbps",
+      "outputs": [
+        {
+          "name": "Kick Output",
+          "stream_server": "REDACTED",
+          "stream_key": "REDACTED",
+          "scale_type": 3,
+          "audio_encoder_settings": {
+            "bitrate": 128
+          },
+          "audio_encoder": "ffmpeg_aac"
+        },
+        {
+          "name": "YouTube Output",
+          "stream_server": "REDACTED",
+          "stream_key": "REDACTED",
+          "scale_type": 3,
+          "audio_encoder_settings": {
+            "bitrate": 128
+          },
+          "audio_encoder": "ffmpeg_aac",
+          "expanded": true,
+          "advanced": false,
+          "video_encoder": "",
+          "video_encoder_settings": {
+            "bitrate": 12000,
+            "use_bufsize": false,
+            "buffer_size": 6000,
+            "keyint_sec": 2,
+            "crf": 23,
+            "rate_control": "CBR",
+            "preset": "veryfast",
+            "tune": "",
+            "x264opts": "",
+            "repeat_headers": false,
+            "profile": "high"
+          }
+        }
+      ]
+    }
+  ]
+}

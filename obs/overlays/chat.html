@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>chat overlay</title>
+<link rel="stylesheet" href="overlay.css">
+<style>
+  .term {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(61, 255, 143, 0.28);
+    border-radius: 10px;
+    background: rgba(var(--bg), var(--alpha, 0.8));
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55), 0 0 22px rgba(61, 255, 143, 0.08);
+    overflow: hidden;
+  }
+  .bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0.42em 0.8em;
+    font-size: 0.72em;
+    color: var(--dim);
+    background: rgba(61, 255, 143, 0.07);
+    border-bottom: 1px solid rgba(61, 255, 143, 0.18);
+    white-space: nowrap;
+  }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 0.72em; height: 0.72em; border-radius: 50%; background: #ff5f57; opacity: 0.85; }
+  .dots i:nth-child(2) { background: #febc2e; }
+  .dots i:nth-child(3) { background: #28c840; }
+  .title { overflow: hidden; text-overflow: ellipsis; }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0.5em 0.8em 0.6em;
+    overflow: hidden;
+    /* old lines fade out at the top instead of being cut mid-glyph */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 3.2em);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 3.2em);
+  }
+  #log { flex: none; }
+  .term .ln {
+    line-height: 1.38;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    animation: ln-in 0.16s ease-out;
+  }
+  @keyframes ln-in { from { opacity: 0; transform: translateY(0.35em); } }
+  .term .ts { color: var(--dim); }
+  .term .tag { font-weight: 700; }
+  .term .who { font-weight: 700; }
+  .term .host, .term .sep { color: var(--dim); }
+  .term .sep.root { color: var(--amber); }
+  .term .msg { color: var(--fg); }
+  .term .msg.action { font-style: italic; color: var(--dim); }
+  .msg img { height: 1.25em; vertical-align: -0.28em; margin: 0 0.08em; }
+  .term .ln.sys { color: var(--dim); }
+  .term .ln.sys.warn { color: var(--amber); }
+  .term .ln.alert { color: var(--green); font-weight: 700; text-shadow: 0 0 10px rgba(61, 255, 143, 0.55), 0 1px 2px #000; }
+
+  .prompt { flex: none; line-height: 1.38; white-space: nowrap; }
+  .prompt .ps { color: var(--green); font-weight: 700; }
+  .term .cursor {
+    display: inline-block;
+    width: 0.56em;
+    height: 1.05em;
+    margin-left: 0.3em;
+    vertical-align: -0.18em;
+    background: var(--green);
+    opacity: 0.55;
+    animation: blink 1.15s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ?theme=<design>: the panel swaps to these classes and takes its look from
+     designs/<design>/chat.css, the same sheet the gallery mock uses, plus chat-themes.css. */
+  .chat { position: absolute; display: flex; flex-direction: column; overflow: hidden; font-size: 16px; }
+  .chat-bar { flex: none; display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+  .chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+  :where(.chat) .ln { overflow-wrap: anywhere; animation: ln-in 0.2s ease-out; }
+  .hash, .chat-dots, .chat-prompt { display: none; }
+</style>
+</head>
+<body>
+<div class="term" id="term" hidden>
+  <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="title" id="title"></span></div>
+  <div class="body" id="body">
+    <div id="log"></div>
+    <div class="prompt"><span class="ps">stream@live</span><span class="host">:~$</span><span class="cursor"></span></div>
+  </div>
+</div>
+
+<script src="overlay.js"></script>
+<script>
+(async () => {
+  const { start, connect, on, qs, platformInfo, nameColor } = window.Overlay;
+  const cfg = await start();
+  const c = cfg.chat;
+
+  const term = document.getElementById('term');
+  const log = document.getElementById('log');
+  const body = document.getElementById('body');
+  document.getElementById('title').textContent = c.title;
+
+  // ?theme=<design> loads that design's chat look. If a sheet is missing the default look stays.
+  const sheet = (href) => new Promise((done) => {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = href;
+    l.onload = () => done(l);
+    l.onerror = () => { l.remove(); done(null); };
+    document.head.append(l);
+  });
+  let theme = /^[a-z0-9_-]+$/.test(qs.get('theme') || '') ? qs.get('theme') : '';
+  if (theme) {
+    const look = await sheet('designs/' + theme + '/chat.css');
+    const fit = look && await sheet('chat-themes.css');
+    if (!fit) {
+      if (look) look.remove();
+      console.warn('theme "' + theme + '" not loaded, keeping the default look');
+      theme = '';
+    }
+  }
+  if (theme) {
+    document.documentElement.dataset.theme = theme;
+    term.className = 'chat';
+    for (const cls of ['bar', 'dots', 'title', 'body', 'prompt']) term.querySelector('.' + cls).className = 'chat-' + cls;
+    document.getElementById('title').textContent = 'chat';
+  }
+  // phosphor is a bare console: numbered lines, log-style status lines and a live status strip.
+  const tty = theme === 'phosphor';
+
+  // Place and size: URL first, then config.json. x and y are 1920x1080 scene coordinates.
+  const num = (key) => {
+    const raw = qs.get(key);
+    const n = raw === null || raw === '' ? NaN : Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const margin = num('margin') ?? c.margin;
+  const x = num('x'), y = num('y');
+  term.style.width = (num('w') ?? c.width) + 'px';
+  term.style.height = (num('h') ?? c.height) + 'px';
+  if (x !== null || y !== null) {
+    term.style.left = (x ?? margin) + 'px';
+    term.style.top = (y ?? margin) + 'px';
+  } else {
+    const pos = /^(top|bottom)-(left|right)$/.test(qs.get('pos') || '') ? qs.get('pos') : String(c.position);
+    const [v, h] = pos.split('-');
+    term.style[v === 'top' ? 'top' : 'bottom'] = margin + 'px';
+    term.style[h === 'right' ? 'right' : 'left'] = margin + 'px';
+  }
+  // A theme brings its own text size and panel colour; fs still overrides the size.
+  const fs = num('fs') ?? (theme ? null : c.font_size);
+  if (fs) term.style.fontSize = fs + 'px';
+  if (!theme) term.style.setProperty('--alpha', c.opacity);
+  term.hidden = false;
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  function trim() {
+    while (log.children.length > c.max_lines) log.firstChild.remove();
+    // also drop whatever has scrolled far above the visible part
+    while (log.children.length > 1 && log.scrollHeight - log.firstChild.offsetHeight > body.clientHeight * 1.2) log.firstChild.remove();
+  }
+
+  function push(node) {
+    log.appendChild(node);
+    trim();
+  }
+
+  // Type short plain messages out; anything arriving in a burst just appears.
+  let lastLine = 0;
+  function typeOut(span, text) {
+    const chars = Array.from(text);
+    const now = performance.now();
+    const burst = now - lastLine < 250;
+    lastLine = now;
+    if (burst || chars.length > 160) { span.textContent = text; return; }
+    const step = Math.max(1, Math.ceil(chars.length / 14));
+    let i = 0;
+    (function tick() {
+      i += step;
+      span.textContent = chars.slice(0, i).join('');
+      if (i < chars.length && span.isConnected) setTimeout(tick, 18);
+    })();
+  }
+
+  // Themed lines use the markup of the gallery mock: hash, tag, who, sep, msg.
+  // The tag and name colours come from the theme sheet, not from the platform.
+  const SHORT = { twitch: 'tw', kick: 'kk', youtube: 'yt' };
+  let count = 0;
+  function themedLine(cls, platform) {
+    const ln = el('div', 'ln k' + (count++ % 6) + (cls ? ' ' + cls : ''));
+    const short = SHORT[platform] || String(platform || '?').slice(0, 2);
+    ln.append(el('span', 'hash', tty ? (count & 0xffff).toString(16).padStart(4, '0') : Math.floor((1 + Math.random()) * 0x1000000).toString(16).slice(1, 8)));
+    if (tty && cls) return ln;
+    if (c.show_tag) ln.append(el('span', 'tag ' + short.replace(/[^a-z0-9]/g, ''), short));
+    return ln;
+  }
+  function userClass(user) {
+    let h = 0;
+    for (const ch of String(user)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return 'u' + (h % 6);
+  }
+
+  function chatLine(ev) {
+    const p = platformInfo(ev.platform);
+    const ln = theme ? themedLine('', ev.platform) : el('div', 'ln');
+    ln.dataset.platform = ev.platform;
+    if (ev.id) ln.dataset.id = ev.id;
+    ln.dataset.user = String(ev.user).toLowerCase();
+
+    if (c.show_time) {
+      ln.append(el('span', 'ts', new Date().toTimeString().slice(0, 8)), ' ');
+    }
+    if (theme) {
+      ln.append(el('span', 'who ' + userClass(ev.user), ev.user), el('span', 'sep' + (ev.mod ? ' root' : '')));
+    } else {
+      if (c.show_tag) {
+        const tag = el('span', 'tag', '[' + p.tag + ']');
+        tag.style.color = p.color;
+        ln.append(tag, ' ');
+      }
+      const who = el('span', 'who', ev.user);
+      who.style.color = nameColor(ev.user, ev.color);
+      ln.append(who, el('span', 'host', '@' + ev.platform), el('span', 'sep' + (ev.mod ? ' root' : ''), ev.mod ? ':~# ' : ':~$ '));
+    }
+
+    const msg = el('span', 'msg' + (ev.action ? ' action' : ''));
+    const parts = ev.parts || [];
+    const plain = parts.length === 1 && parts[0].t === 'text';
+    if (!plain) {
+      for (const part of parts) {
+        if (part.t === 'emote' && c.emotes) {
+          const img = el('img');
+          img.alt = part.name;
+          img.src = part.url;
+          img.onerror = () => img.replaceWith(':' + part.name + ':');
+          msg.append(img);
+        } else {
+          msg.append(part.t === 'emote' ? ':' + part.name + ':' : part.v);
+        }
+      }
+    }
+    ln.append(msg);
+    push(ln);
+    if (plain) typeOut(msg, parts[0].v);
+  }
+
+  const ALERT_TEXT = {
+    sub: (e) => `${e.user} subscribed`,
+    resub: (e) => `${e.user} resubscribed${e.months ? ' x' + e.months : ''}`,
+    gift: (e) => (e.count > 1 ? `${e.user} gifted ${e.count} subs` : `${e.user} gifted a sub${e.recipient ? ' to ' + e.recipient : ''}`),
+    member: (e) => `${e.user} became a member`,
+    follow: (e) => `${e.user} followed`,
+    raid: (e) => `${e.user} raiding${e.viewers ? ' with ' + e.viewers : ''}`,
+  };
+
+  // Status and alert lines. Under a theme the platform goes through the same tag as chat lines.
+  function note(cls, platform, plainText, themedText) {
+    if (!theme) return push(el('div', 'ln ' + cls, plainText));
+    const ln = themedLine(cls, platform);
+    const msg = el('span', 'msg', themedText);
+    // Status lines start with the platform. It gets its own span so a theme can set it apart.
+    if (themedText.startsWith(platform + ' ')) {
+      const short = SHORT[platform] || String(platform).slice(0, 2);
+      msg.textContent = themedText.slice(String(platform).length + 1);
+      msg.prepend(el('span', 'src ' + short.replace(/[^a-z0-9]/g, ''), platform), ' ');
+    }
+    ln.append(msg);
+    push(ln);
+  }
+
+  // phosphor only: status and alert lines in system-log voice, and the counters in the header strip.
+  const SHORT_UP = (p) => (SHORT[p] || String(p || '?').slice(0, 2)).toUpperCase();
+  function ttyStatus(ev) {
+    const t = String(ev.text);
+    const joined = /^joined [#@]?(.+)$/.exec(t);
+    if (joined) return ['ok', '[ OK ]', 'uplink ' + ev.platform + '/' + joined[1]];
+    if (ev.level !== 'warn') return ['ok', '[ OK ]', ev.platform + ': ' + t];
+    if (t.startsWith('not connected')) return ['warn', '[WARN]', ev.platform + ': no carrier, retrying'];
+    if (t.startsWith('connection lost')) return ['fail', '[FAIL]', ev.platform + ': link down, retrying'];
+    if (t.startsWith('relay unreachable')) return ['fail', '[FAIL]', ev.platform + ': relay unreachable, retrying'];
+    return ['warn', '[WARN]', ev.platform + ': ' + t];
+  }
+  function ttyNote(cls, mark, text) {
+    const ln = themedLine(cls);
+    ln.append(el('span', 'lvl', mark), el('span', 'msg', text));
+    push(ln);
+  }
+  const strip = tty && (() => {
+    const title = document.getElementById('title');
+    const cell = (label, cls) => {
+      const v = el('b', cls);
+      title.append(el('span', 'cell', label), v);
+      return v;
+    };
+    title.textContent = '';
+    title.append(el('span', 'dev', 'tty7'));
+    const link = cell('link'), msgs = cell('msg'), rx = cell('rx');
+    const want = [cfg.twitch.channel, cfg.kick.channel, cfg.youtube.handle, cfg.bridge_ws].filter(Boolean).length;
+    const up = new Set();
+    const enc = new TextEncoder();
+    let n = 0, bytes = 0;
+    const size = (b) => (b < 1000 ? b + 'B' : b < 1e6 ? (b / 1000).toFixed(1) + 'K' : (b / 1e6).toFixed(2) + 'M');
+    const draw = () => {
+      link.textContent = cfg.demo ? 'sim' : up.size + '/' + want;
+      link.className = cfg.demo || (up.size && up.size < want) ? 'warn' : up.size ? '' : 'fail';
+      msgs.textContent = String(n).padStart(4, '0');
+      rx.textContent = size(bytes);
+    };
+    draw();
+    return (ev) => {
+      if (ev.type === 'status') {
+        if (ev.platform === 'sys') return;
+        if (ev.level === 'warn') up.delete(ev.platform); else up.add(ev.platform);
+      } else if (ev.type === 'chat') {
+        n++;
+        for (const p of ev.parts || []) bytes += enc.encode(p.t === 'emote' ? p.name : p.v).length;
+      } else return;
+      draw();
+    };
+  })();
+
+  on((ev) => {
+    if (strip) strip(ev);
+    if (tty && ev.type === 'alert' && c.show_alerts && ALERT_TEXT[ev.kind]) {
+      ttyNote('alert', '[ !! ]', (c.show_tag ? SHORT_UP(ev.platform) + ' ' : '') + ALERT_TEXT[ev.kind](ev));
+    } else if (tty && ev.type === 'status' && (c.show_status || cfg.debug)) {
+      const [level, mark, text] = ttyStatus(ev);
+      ttyNote('sys ' + level, mark, text);
+    } else if (ev.type === 'chat') {
+      chatLine(ev);
+    } else if (ev.type === 'alert' && c.show_alerts && ALERT_TEXT[ev.kind]) {
+      const text = ALERT_TEXT[ev.kind](ev);
+      note('alert', ev.platform, `[${platformInfo(ev.platform).tag}] ACCESS GRANTED: ${text}`, text);
+    } else if (ev.type === 'status' && (c.show_status || cfg.debug)) {
+      note('sys' + (ev.level === 'warn' ? ' warn' : ''), ev.platform, `[${ev.platform}] ${ev.text}`, `${ev.platform} ${ev.text}`);
+    } else if (ev.type === 'delete') {
+      for (const ln of [...log.children]) {
+        if (ln.dataset.platform !== ev.platform) continue;
+        if ((ev.id && ln.dataset.id === String(ev.id)) || (ev.user && ln.dataset.user === String(ev.user).toLowerCase())) ln.remove();
+      }
+    } else if (ev.type === 'clear') {
+      for (const ln of [...log.children]) if (ln.dataset.platform === ev.platform) ln.remove();
+    }
+  });
+
+  connect({ chat: true, alerts: true, alertDelay: 4000, alertEvery: 12000 });
+})();
+</script>
+</body>
+</html>

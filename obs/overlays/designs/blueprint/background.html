@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>blueprint background</title>
+<!-- Opaque 1920x1080 background. A drafting grid with a service diagram: labelled boxes on horizontal and vertical
+     lines, and small packets that travel the lines. The grid and boxes are static; packets animate with transform only. -->
+<style>
+  @font-face { font-family: "OverlayMono"; src: url("../../fonts/JetBrainsMonoNerdFontMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #123c8a; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+           font-family: "OverlayMono", "JetBrainsMono Nerd Font Mono", monospace;
+           background:
+             linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px) 0 59px / 120px 120px,
+             linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px) 59px 0 / 120px 120px,
+             linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px) 0 11px / 24px 24px,
+             linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px) 11px 0 / 24px 24px,
+             radial-gradient(90% 90% at 50% 40%, #1b55b5 0%, #123c8a 60%, #0d2d6b 100%); }
+  .h, .v { position: absolute; background: rgba(234, 242, 255, 0.55); }
+  .h { left: 0; width: 1920px; height: 2px; }
+  .v { top: 0; height: 1080px; width: 2px; }
+  .p { position: absolute; width: 12px; height: 12px; margin: -5px 0 0 -5px; background: #eaf2ff; will-change: transform; animation: linear infinite; }
+  .p.y { background: #ffd84a; }
+  .p.x1 { animation-name: east; } .p.x2 { animation-name: west; } .p.y1 { animation-name: south; } .p.y2 { animation-name: north; }
+  @keyframes east  { from { transform: translateX(-20px); }  to { transform: translateX(1940px); } }
+  @keyframes west  { from { transform: translateX(1940px); } to { transform: translateX(-20px); } }
+  @keyframes south { from { transform: translateY(-20px); }  to { transform: translateY(1100px); } }
+  @keyframes north { from { transform: translateY(1100px); } to { transform: translateY(-20px); } }
+  .n { position: absolute; width: 136px; height: 46px; margin: -22px 0 0 -68px; display: flex; align-items: center; justify-content: center;
+       font-size: 15px; letter-spacing: 0.04em; color: #eaf2ff; background: #123c8a; border: 2px solid #eaf2ff; border-radius: 4px; }
+  .n.round { border-radius: 23px; }
+  .n i { position: absolute; right: 7px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #ffd84a; animation: led 2.4s steps(1) infinite; }
+  @keyframes led { 50% { opacity: 0.15; } }
+  .note { position: absolute; font-size: 12px; letter-spacing: 0.14em; color: rgba(234, 242, 255, 0.6); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const fit = () => { const s = Math.max(innerWidth / 1920, innerHeight / 1080); stage.style.transform = s === 1 ? 'none' : `scale(${s})`; };
+  addEventListener('resize', fit); fit();
+  const add = (cls, css, html) => { const e = document.createElement('div'); e.className = cls; e.style.cssText = css; if (html) e.innerHTML = html; stage.appendChild(e); return e; };
+
+  // tracks: [position, direction, seconds per crossing, packets]
+  const H = [[60, 1, 17, 5], [1020, 2, 21, 5], [300, 1, 26, 3], [540, 2, 19, 3], [780, 1, 23, 3]];
+  const V = [[240, 1, 15, 3], [1896, 2, 18, 3], [480, 2, 22, 2], [960, 1, 16, 2], [1440, 2, 20, 2]];
+  let k = 0;
+  for (const [y, dir, sec, n] of H) {
+    add('h', `top:${y - 1}px`);
+    for (let i = 0; i < n; i++) add(`p x${dir}${k++ % 3 === 0 ? ' y' : ''}`, `left:0;top:${y}px;animation-duration:${sec}s;animation-delay:${(-sec * (i + (k % 2) * 0.37) / n).toFixed(2)}s`);
+  }
+  for (const [x, dir, sec, n] of V) {
+    add('v', `left:${x - 1}px`);
+    for (let i = 0; i < n; i++) add(`p y${dir}${k++ % 3 === 0 ? ' y' : ''}`, `top:0;left:${x}px;animation-duration:${sec}s;animation-delay:${(-sec * (i + 0.5) / n).toFixed(2)}s`);
+  }
+  // boxes sit over the lines, so packets pass behind them
+  const N = [[200, 60, 'client', 1], [640, 60, 'gateway'], [1080, 60, 'auth'], [1500, 60, 'queue', 1],
+             [360, 1020, 'worker'], [800, 1020, 'cache', 1], [1240, 1020, 'db'], [1680, 1020, 'blob store'],
+             [480, 300, 'lb', 1], [960, 540, 'api'], [1440, 780, 'cron', 1], [960, 300, 'dns'], [480, 780, 'logs']];
+  N.forEach(([x, y, t, round], i) => add('n' + (round ? ' round' : ''), `left:${x}px;top:${y}px`, t + (i % 2 ? '' : `<i style="animation-delay:${-i * 0.37}s"></i>`)));
+  add('note', 'left:52px;top:1052px', 'SHEET 1/1 &nbsp; REV 0x2A');
+  add('note', 'right:52px;top:14px', 'SCALE 1:1');
+})();
+</script>
+</body>
+</html>
