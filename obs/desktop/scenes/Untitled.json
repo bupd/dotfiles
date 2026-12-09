@@ -12,7 +12,7 @@
         "mixers": 255,
         "sync": 0,
         "flags": 0,
-        "volume": 0.6629608273506165,
+        "volume": 0.66296082735061646,
         "balance": 0.5,
         "enabled": true,
         "muted": false,
@@ -46,7 +46,7 @@
         "mixers": 255,
         "sync": 0,
         "flags": 0,
-        "volume": 0.6176637411117554,
+        "volume": 0.61766374111175537,
         "balance": 0.5,
         "enabled": true,
         "muted": false,
@@ -130,7 +130,7 @@
                 "id": "limiter_filter",
                 "versioned_id": "limiter_filter",
                 "settings": {
-                    "threshold": -1.6
+                    "threshold": -1.6000000000000001
                 },
                 "mixers": 255,
                 "sync": 0,
@@ -409,8 +409,8 @@
                         "enable_threshold": true,
                         "threshold": 0.25,
                         "contour_filter": 0.0,
-                        "smooth_contour": 0.6,
-                        "feather": 0.15,
+                        "smooth_contour": 0.59999999999999998,
+                        "feather": 0.14999999999999999,
                         "useGPU": "cuda",
                         "model_select": "models/rvm_mobilenetv3_fp32.onnx",
                         "numThreads": 2,
@@ -441,9 +441,9 @@
                     "id": "color_filter",
                     "versioned_id": "color_filter_v2",
                     "settings": {
-                        "gamma": -0.04,
-                        "contrast": 0.05,
-                        "brightness": 0.0002,
+                        "gamma": -0.040000000000000001,
+                        "contrast": 0.050000000000000003,
+                        "brightness": 0.00020000000000000001,
                         "saturation": 0.12,
                         "hue_shift": 0.0
                     },
@@ -1351,8 +1351,8 @@
                             "y": 33.0
                         },
                         "pos_rel": {
-                            "x": -1.755555510520935,
-                            "y": -0.9388889074325562
+                            "x": -1.7555555105209351,
+                            "y": -0.93888890743255615
                         },
                         "scale": {
                             "x": 1.0,
@@ -1576,11 +1576,11 @@
                         },
                         "scale": {
                             "x": 0.7505720853805542,
-                            "y": 0.7508090734481812
+                            "y": 0.75080907344818115
                         },
                         "scale_rel": {
                             "x": 0.7505720853805542,
-                            "y": 0.7508090734481812
+                            "y": 0.75080907344818115
                         },
                         "bounds": {
                             "x": 0.0,
@@ -1670,15 +1670,15 @@
                         },
                         "pos_rel": {
                             "x": -1.6370370388031006,
-                            "y": -0.8444444537162781
+                            "y": -0.84444445371627808
                         },
                         "scale": {
-                            "x": 0.8776041865348816,
-                            "y": 0.8777777552604675
+                            "x": 0.87760418653488159,
+                            "y": 0.87777775526046753
                         },
                         "scale_rel": {
-                            "x": 0.8776041865348816,
-                            "y": 0.8777777552604675
+                            "x": 0.87760418653488159,
+                            "y": 0.87777775526046753
                         },
                         "bounds": {
                             "x": 0.0,
@@ -1874,7 +1874,7 @@
                         },
                         "pos_rel": {
                             "x": -1.7777777910232544,
-                            "y": -0.949999988079071
+                            "y": -0.94999998807907104
                         },
                         "scale": {
                             "x": 1.0126582384109497,
@@ -2133,15 +2133,15 @@
                         },
                         "pos_rel": {
                             "x": -1.6870369911193848,
-                            "y": -0.9212962985038757
+                            "y": -0.92129629850387573
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9810126423835754,
-                            "y": 0.9812623262405396
+                            "x": 0.98101264238357544,
+                            "y": 0.98126232624053955
                         },
                         "bounds": {
                             "x": 0.0,
@@ -2188,15 +2188,15 @@
                         },
                         "pos_rel": {
                             "x": -1.6870369911193848,
-                            "y": -0.9212962985038757
+                            "y": -0.92129629850387573
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9810126423835754,
-                            "y": 0.9812623262405396
+                            "x": 0.98101264238357544,
+                            "y": 0.98126232624053955
                         },
                         "bounds": {
                             "x": 0.0,
@@ -2243,15 +2243,15 @@
                         },
                         "pos_rel": {
                             "x": -1.6870369911193848,
-                            "y": -0.9212962985038757
+                            "y": -0.92129629850387573
                         },
                         "scale": {
-                            "x": 0.9810126423835754,
-                            "y": 0.9812623262405396
+                            "x": 0.98101264238357544,
+                            "y": 0.98126232624053955
                         },
                         "scale_rel": {
-                            "x": 0.9810126423835754,
-                            "y": 0.9812623262405396
+                            "x": 0.98101264238357544,
+                            "y": 0.98126232624053955
                         },
                         "bounds": {
                             "x": 0.0,
@@ -2677,15 +2677,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -2732,15 +2732,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -2787,15 +2787,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "scale_rel": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3221,15 +3221,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3276,15 +3276,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3331,15 +3331,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "scale_rel": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3763,15 +3763,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3818,15 +3818,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -3873,15 +3873,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7000001668930054,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "scale_rel": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -4214,7 +4214,9 @@
             "monitoring_type": 0,
             "monitoring_enabled": false,
             "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
-            "private_settings": {}
+            "private_settings": {
+                "transition": "Clearance"
+            }
         },
         {
             "prev_ver": 553648131,
@@ -4307,15 +4309,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7203706502914429,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -4362,15 +4364,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7203706502914429,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
                             "x": 1.0,
                             "y": 1.0
                         },
                         "scale_rel": {
-                            "x": 0.9905062913894653,
-                            "y": 0.9911242723464966
+                            "x": 0.99050629138946533,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -4417,15 +4419,15 @@
                         },
                         "pos_rel": {
                             "x": -1.7203706502914429,
-                            "y": -0.9305555820465088
+                            "y": -0.93055558204650879
                         },
                         "scale": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "scale_rel": {
-                            "x": 0.9905063509941101,
-                            "y": 0.9911242723464966
+                            "x": 0.99050635099411011,
+                            "y": 0.99112427234649658
                         },
                         "bounds": {
                             "x": 0.0,
@@ -4848,7 +4850,9 @@
             "monitoring_type": 0,
             "monitoring_enabled": false,
             "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
-            "private_settings": {}
+            "private_settings": {
+                "transition": "Dead Tube"
+            }
         },
         {
             "prev_ver": 553648131,
@@ -4938,7 +4942,9 @@
             "monitoring_type": 0,
             "monitoring_enabled": false,
             "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
-            "private_settings": {}
+            "private_settings": {
+                "transition": "Signal Cut"
+            }
         }
     ],
     "groups": [
@@ -5123,36 +5129,23 @@
             "name": "signal cut"
         }
     ],
-    "current_scene": "phosphor",
-    "current_program_scene": "phosphor",
+    "current_scene": "greenbar",
+    "current_program_scene": "greenbar",
     "canvases": [],
-    "current_transition": "Signal Cut",
+    "current_transition": "Clearance",
     "transition_duration": 300,
     "transitions": [
         {
-            "name": "Dead Tube",
+            "name": "Signal Cut",
             "id": "obs_stinger_transition",
             "settings": {
-                "path": "/home/bupd/.local/share/stream-overlays/stingers/crt.webm",
+                "path": "/home/bupd/.local/share/stream-overlays/stingers/tear.webm",
                 "tp_type": 0,
                 "transition_point": 1000,
                 "audio_fade_style": 1,
                 "preload": true,
-                "hw_decode": false,
-                "enable_monitoring": true
-            }
-        },
-        {
-            "name": "Clearance",
-            "id": "obs_stinger_transition",
-            "settings": {
-                "path": "/home/bupd/.local/share/stream-overlays/stingers/clearance.webm",
-                "tp_type": 0,
-                "transition_point": 1000,
-                "audio_fade_style": 1,
-                "preload": true,
-                "hw_decode": false,
-                "enable_monitoring": true
+                "enable_monitoring": true,
+                "hw_decode": false
             }
         },
         {
@@ -5164,21 +5157,34 @@
                 "transition_point": 1000,
                 "audio_fade_style": 1,
                 "preload": true,
-                "hw_decode": false,
-                "enable_monitoring": true
+                "enable_monitoring": true,
+                "hw_decode": false
             }
         },
         {
-            "name": "Signal Cut",
+            "name": "Clearance",
             "id": "obs_stinger_transition",
             "settings": {
-                "path": "/home/bupd/.local/share/stream-overlays/stingers/tear.webm",
+                "path": "/home/bupd/.local/share/stream-overlays/stingers/clearance.webm",
                 "tp_type": 0,
                 "transition_point": 1000,
                 "audio_fade_style": 1,
                 "preload": true,
-                "hw_decode": false,
-                "enable_monitoring": true
+                "enable_monitoring": true,
+                "hw_decode": false
+            }
+        },
+        {
+            "name": "Dead Tube",
+            "id": "obs_stinger_transition",
+            "settings": {
+                "path": "/home/bupd/.local/share/stream-overlays/stingers/crt.webm",
+                "tp_type": 0,
+                "transition_point": 1000,
+                "audio_fade_style": 1,
+                "preload": true,
+                "enable_monitoring": true,
+                "hw_decode": false
             }
         }
     ],
