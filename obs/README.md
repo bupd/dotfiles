@@ -9,3 +9,11 @@ The stream runs from the desktop alone: OBS captures the screen and the camera a
 `overlays/README.md` covers each page, its URL parameters and the OBS dock that controls the ticker and the two screens. The stinger files can be rebuilt with `node stingers/render.mjs` from the overlays directory.
 
 OBS needs these Flatpak plugins: Aitum Multistream, Background Removal, Advanced Masks and Source Record. Background removal on the GPU also needs a CUDA build of onnxruntime passed to the Flatpak through an override, which is not in this repo.
+
+## Rebuilding OBS on a new machine
+
+`desktop/flatpak/plugins.txt` lists OBS and the plugins with the versions in use, all from Flathub. Install each with `flatpak install flathub <id>`.
+
+`desktop/user.ini` and `desktop/global.ini` are the app settings, including the Ticker dock. `desktop/flatpak/override-com.obsproject.Studio` is the Flatpak override that points background removal at a CUDA onnxruntime in `~/.local/share/obs-ort-gpu`; copy it to `~/.local/share/flatpak/overrides/com.obsproject.Studio`. The libraries themselves are about 3 GB and are not in the repo.
+
+`service.redacted.json` and `plugin_config/aitum-multistream/config.redacted.json` show the Twitch service and the Kick and YouTube outputs with every key and server replaced by `REDACTED`. Copy them into place without the `.redacted` part and enter the real keys in OBS. The websocket config is not included at all.
